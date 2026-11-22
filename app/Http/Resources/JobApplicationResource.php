@@ -8,6 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * @mixin JobApplication
+ *
+ * @property JobApplication $resource
  */
 class JobApplicationResource extends JsonResource
 {

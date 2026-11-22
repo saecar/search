@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 class CreateAdminUserCommand extends Command
@@ -36,7 +37,7 @@ class CreateAdminUserCommand extends Command
 
         if ($user) {
             $user->role = User::ROLE_ADMIN;
-            $user->email_verified_at = now();
+            $user->email_verified_at = Carbon::now();
             $user->save();
 
             $this->info("User existing [{$email}] berhasil dipromosikan menjadi Admin.");
@@ -46,7 +47,7 @@ class CreateAdminUserCommand extends Command
             $user->email = $email;
             $user->password = Hash::make((string) $this->option('password'));
             $user->role = User::ROLE_ADMIN;
-            $user->email_verified_at = now();
+            $user->email_verified_at = Carbon::now();
             $user->save();
 
             $this->info("Admin baru [{$email}] berhasil dibuat via CLI.");

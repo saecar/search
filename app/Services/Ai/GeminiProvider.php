@@ -95,6 +95,11 @@ class GeminiProvider implements AiProvider
         ];
     }
 
+    /**
+     * @param  array{nama?: string, jurusan?: string, skills: array<string>, ringkasan?: string}  $profile
+     * @param  array<int, array{id: int, nama_pt: string, bidang?: string, deskripsi?: string}>  $companies
+     * @return array<int, array{id: int, skor: int, label: string, alasan: string, provider: string, model: string}>
+     */
     public function matchCompanies(array $profile, array $companies): array
     {
         $config = json_decode((string) file_get_contents(resource_path('prompts/company_match.json')), true);
@@ -103,14 +108,14 @@ class GeminiProvider implements AiProvider
         $cleanProfile = [
             'nama' => mb_substr((string) ($profile['nama'] ?? ''), 0, 100),
             'jurusan' => mb_substr((string) ($profile['jurusan'] ?? ''), 0, 150),
-            'skills' => array_slice(array_map('strval', (array) ($profile['skills'] ?? [])), 0, 20),
+            'skills' => array_slice(array_map('strval', $profile['skills']), 0, 20),
             'ringkasan' => mb_substr((string) ($profile['ringkasan'] ?? ''), 0, 500),
         ];
 
         $cleanCompanies = array_map(function ($c) {
             return [
-                'id' => (int) ($c['id'] ?? 0),
-                'nama_pt' => mb_substr((string) ($c['nama_pt'] ?? ''), 0, 150),
+                'id' => $c['id'],
+                'nama_pt' => mb_substr($c['nama_pt'], 0, 150),
                 'bidang' => mb_substr((string) ($c['bidang'] ?? ''), 0, 150),
                 'deskripsi' => mb_substr((string) ($c['deskripsi'] ?? ''), 0, 500),
             ];
@@ -141,6 +146,11 @@ class GeminiProvider implements AiProvider
         }, $result);
     }
 
+    /**
+     * @param  array{nama?: string, jurusan?: string, skills: array<string>, ringkasan?: string}  $profile
+     * @param  array{id: int, nama_pt: string, bidang?: string, deskripsi?: string, catatan_revisi?: string}  $company
+     * @return array{subjek: string, isi: string, provider: string, model: string}
+     */
     public function generateDraft(array $profile, array $company): array
     {
         $config = json_decode((string) file_get_contents(resource_path('prompts/draft_outreach.json')), true);
@@ -149,13 +159,13 @@ class GeminiProvider implements AiProvider
         $cleanProfile = [
             'nama' => mb_substr((string) ($profile['nama'] ?? ''), 0, 100),
             'jurusan' => mb_substr((string) ($profile['jurusan'] ?? ''), 0, 150),
-            'skills' => array_slice(array_map('strval', (array) ($profile['skills'] ?? [])), 0, 20),
+            'skills' => array_slice(array_map('strval', $profile['skills']), 0, 20),
             'ringkasan' => mb_substr((string) ($profile['ringkasan'] ?? ''), 0, 500),
         ];
 
         $cleanCompany = [
-            'id' => (int) ($company['id'] ?? 0),
-            'nama_pt' => mb_substr((string) ($company['nama_pt'] ?? ''), 0, 150),
+            'id' => $company['id'],
+            'nama_pt' => mb_substr($company['nama_pt'], 0, 150),
             'bidang' => mb_substr((string) ($company['bidang'] ?? ''), 0, 150),
             'deskripsi' => mb_substr((string) ($company['deskripsi'] ?? ''), 0, 500),
         ];

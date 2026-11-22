@@ -28,12 +28,20 @@ class GoogleAuthController extends Controller
         // Store nonce in cache with 10-minute TTL
         Cache::put("oauth_state:{$nonce}", $user->id, now()->addMinutes(10));
 
-        $state = base64_encode(json_encode([
+        $payload = json_encode([
             'user_id' => $user->id,
             'nonce' => $nonce,
             'time' => $time,
             'sig' => $signature,
-        ]));
+        ]);
+
+        if ($payload === false) {
+            return response()->json([
+                'message' => 'Gagal membuat signed state untuk Google OAuth.',
+            ], 500);
+        }
+
+        $state = base64_encode($payload);
 
         $url = $service->getAuthUrl($state);
 
@@ -174,7 +182,7 @@ class GoogleAuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $token = $user->googleToken;
+        $token = $user->googleToken()->first();
 
         if ($token) {
             $service->revokeToken($token);

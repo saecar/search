@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Company;
 
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -9,7 +10,9 @@ class UpdateCompanyProfileRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isPerusahaan() ?? false;
+        $user = $this->user();
+
+        return ($user instanceof User) && $user->isPerusahaan();
     }
 
     /**
@@ -17,7 +20,8 @@ class UpdateCompanyProfileRequest extends FormRequest
      */
     public function rules(): array
     {
-        $companyId = $this->user()?->company?->id;
+        $user = $this->user();
+        $companyId = ($user instanceof User) ? $user->company?->id : null;
 
         return [
             'nama' => ['required', 'string', 'max:255'],

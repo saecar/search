@@ -56,6 +56,12 @@ class ImportController extends Controller
         $filename = $file->getClientOriginalName();
         $storedPath = $file->store('imports', 'local');
 
+        if (! is_string($storedPath)) {
+            return response()->json([
+                'message' => 'Gagal menyimpan file import ke storage.',
+            ], 500);
+        }
+
         $batch = ImportBatch::create([
             'user_id' => $user->id,
             'filename' => $filename,

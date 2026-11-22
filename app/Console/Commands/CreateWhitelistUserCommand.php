@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 class CreateWhitelistUserCommand extends Command
@@ -48,7 +49,7 @@ class CreateWhitelistUserCommand extends Command
             $user->name = (string) $this->option('name');
             $user->password = Hash::make((string) $this->option('password'));
             $user->role = (string) $this->option('role');
-            $user->email_verified_at = now();
+            $user->email_verified_at = Carbon::now();
             $user->save();
 
             $this->info("User whitelist [{$email}] berhasil diperbarui dan diverifikasi.");
@@ -58,7 +59,7 @@ class CreateWhitelistUserCommand extends Command
             $user->email = $email;
             $user->password = Hash::make((string) $this->option('password'));
             $user->role = (string) $this->option('role');
-            $user->email_verified_at = now();
+            $user->email_verified_at = Carbon::now();
             $user->save();
 
             Profile::firstOrCreate(['user_id' => $user->id], ['skills' => []]);

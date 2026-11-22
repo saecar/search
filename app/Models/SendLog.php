@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -14,11 +13,10 @@ use Illuminate\Support\Carbon;
  * @property string $result
  * @property string|null $error
  * @property Carbon|null $created_at
+ * @property-read OutreachMessage|null $outreachMessage
  */
 class SendLog extends Model
 {
-    use HasFactory;
-
     public const UPDATED_AT = null;
 
     protected $fillable = [
@@ -37,6 +35,9 @@ class SendLog extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<OutreachMessage, $this>
+     */
     public function outreachMessage(): BelongsTo
     {
         return $this->belongsTo(OutreachMessage::class);

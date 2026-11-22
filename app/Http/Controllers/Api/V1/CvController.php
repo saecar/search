@@ -25,7 +25,7 @@ class CvController extends Controller
         $circuitBreaker->ensureUserCanScanCv($user->id);
 
         $file = $request->file('cv');
-        $path = $file->store('cv', 'local');
+        $path = (string) $file?->store('cv', 'local');
 
         /** @var Profile $profile */
         $profile = $user->profile()->firstOrCreate([], [

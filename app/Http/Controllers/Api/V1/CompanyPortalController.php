@@ -9,6 +9,7 @@ use App\Http\Requests\JobOpening\UpdateJobOpeningRequest;
 use App\Http\Resources\CompanyResource;
 use App\Http\Resources\JobOpeningResource;
 use App\Models\Company;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -86,10 +87,12 @@ class CompanyPortalController extends Controller
 
     private function getCompany(Request $request): Company
     {
+        /** @var User $user */
         $user = $request->user();
         $company = $user->company;
 
         if (! $company) {
+            /** @var Company $company */
             $company = Company::create([
                 'owner_user_id' => $user->id,
                 'nama' => $user->name,

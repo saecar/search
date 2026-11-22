@@ -128,7 +128,7 @@ class DraftController extends Controller
         }
 
         // Quality and safety linting before queuing
-        $candidateSkills = (array) ($user->profile?->skills ?? []);
+        $candidateSkills = $user->profile ? (array) $user->profile->skills : [];
         $lint = $linter->lint($draft->subject, $draft->body, $candidateSkills);
 
         if (! $lint['is_valid']) {
@@ -165,7 +165,7 @@ class DraftController extends Controller
             'ids.*' => ['integer', 'exists:outreach_messages,id'],
         ]);
 
-        $candidateSkills = (array) ($user->profile?->skills ?? []);
+        $candidateSkills = $user->profile ? (array) $user->profile->skills : [];
 
         $messages = OutreachMessage::where('user_id', $user->id)
             ->whereIn('id', $data['ids'])

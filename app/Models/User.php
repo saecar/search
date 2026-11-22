@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,12 +16,15 @@ use Laravel\Sanctum\HasApiTokens;
  * @property int $id
  * @property string $name
  * @property string $email
- * @property Carbon|null $email_verified_at
+ * @property Carbon|CarbonImmutable|null $email_verified_at
  * @property string $password
  * @property string $role
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Profile|null $profile
+ * @property-read Company|null $company
+ * @property-read GoogleToken|null $googleToken
  */
 class User extends Authenticatable
 {
@@ -69,36 +73,57 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ADMIN;
     }
 
+    /**
+     * @return HasOne<Profile, $this>
+     */
     public function profile(): HasOne
     {
         return $this->hasOne(Profile::class);
     }
 
+    /**
+     * @return HasOne<Company, $this>
+     */
     public function company(): HasOne
     {
         return $this->hasOne(Company::class, 'owner_user_id');
     }
 
+    /**
+     * @return HasMany<JobApplication, $this>
+     */
     public function jobApplications(): HasMany
     {
         return $this->hasMany(JobApplication::class);
     }
 
+    /**
+     * @return HasMany<CompanyMatch, $this>
+     */
     public function companyMatches(): HasMany
     {
         return $this->hasMany(CompanyMatch::class);
     }
 
+    /**
+     * @return HasMany<OutreachMessage, $this>
+     */
     public function outreachMessages(): HasMany
     {
         return $this->hasMany(OutreachMessage::class);
     }
 
+    /**
+     * @return HasOne<GoogleToken, $this>
+     */
     public function googleToken(): HasOne
     {
         return $this->hasOne(GoogleToken::class);
     }
 
+    /**
+     * @return HasMany<ImportBatch, $this>
+     */
     public function importBatches(): HasMany
     {
         return $this->hasMany(ImportBatch::class);

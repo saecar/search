@@ -27,6 +27,9 @@ class GenerateDraftJob implements ShouldQueue
         public ?array $matchIds = null
     ) {}
 
+    /**
+     * @return array<int, object>
+     */
     public function middleware(): array
     {
         return [new RateLimited('gemini-api')];

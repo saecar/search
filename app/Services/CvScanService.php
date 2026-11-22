@@ -27,7 +27,7 @@ class CvScanService
         $profile->update(['cv_scan_status' => 'processing']);
 
         try {
-            /** @var array{nama: string, jurusan: string, skills: array<string>, ringkasan: string, provider: string, model: string} $rawResult */
+            /** @var array{nama: string, jurusan: string, skills: array<string>, ringkasan: string, provider: string, model: string, tokens?: int} $rawResult */
             $rawResult = $this->aiManager->execute('cv', function (AiProvider $provider) use ($pdfFullPath) {
                 return $provider->scanCv($pdfFullPath);
             });
@@ -39,11 +39,11 @@ class CvScanService
             $profile->update([
                 'cv_scan_status' => 'completed',
                 'cv_scan_result' => $result,
-                'jurusan' => $profile->jurusan ?: ($result['jurusan'] ?? null),
-                'skills' => ! empty($profile->skills) ? $profile->skills : ($result['skills'] ?? []),
-                'ringkasan' => $profile->ringkasan ?: ($result['ringkasan'] ?? null),
-                'ai_provider' => $result['provider'] ?? null,
-                'ai_model' => $result['model'] ?? null,
+                'jurusan' => $profile->jurusan ?: $result['jurusan'],
+                'skills' => ! empty($profile->skills) ? $profile->skills : $result['skills'],
+                'ringkasan' => $profile->ringkasan ?: $result['ringkasan'],
+                'ai_provider' => $result['provider'],
+                'ai_model' => $result['model'],
             ]);
 
             // Update user name if currently blank and extracted name exists
@@ -55,14 +55,14 @@ class CvScanService
             $this->circuitBreaker->recordSuccess(
                 userId: $profile->user_id,
                 task: 'cv',
-                provider: $result['provider'] ?? 'gemini',
-                model: $result['model'] ?? (string) config('ai.gemini.model'),
+                provider: $result['provider'],
+                model: $result['model'],
                 totalTokens: (int) ($result['tokens'] ?? 150)
             );
 
             Log::info("CV scan completed for profile #{$profile->id}", [
-                'provider' => $result['provider'] ?? null,
-                'model' => $result['model'] ?? null,
+                'provider' => $result['provider'],
+                'model' => $result['model'],
             ]);
 
             return $result;

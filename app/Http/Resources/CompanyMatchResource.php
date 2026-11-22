@@ -20,15 +20,19 @@ class CompanyMatchResource extends JsonResource
             'id' => $this->id,
             'user_id' => $this->user_id,
             'company_id' => $this->company_id,
-            'company' => $this->whenLoaded('company', fn () => [
-                'id' => $this->company->id,
-                'nama' => $this->company->nama,
-                'email' => $this->company->email,
-                'bidang' => $this->company->bidang,
-                'deskripsi' => $this->company->deskripsi,
-                'alamat' => $this->company->alamat,
-                'website' => $this->company->website,
-            ]),
+            'company' => $this->whenLoaded('company', function () {
+                $comp = $this->company;
+
+                return $comp ? [
+                    'id' => $comp->id,
+                    'nama' => $comp->nama,
+                    'email' => $comp->email,
+                    'bidang' => $comp->bidang,
+                    'deskripsi' => $comp->deskripsi,
+                    'alamat' => $comp->alamat,
+                    'website' => $comp->website,
+                ] : null;
+            }),
             'skor' => $this->skor,
             'label' => $this->label,
             'label_override' => $this->label_override,

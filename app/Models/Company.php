@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,9 +24,11 @@ use Illuminate\Support\Carbon;
  * @property int|null $owner_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read OutreachMessage|null $outreachMessage
  */
 class Company extends Model
 {
+    /** @use HasFactory<CompanyFactory> */
     use HasFactory;
 
     public const STATUS_PENDING = 'pending';
@@ -52,31 +55,50 @@ class Company extends Model
         'owner_user_id',
     ];
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
     }
 
+    /**
+     * @return HasMany<JobOpening, $this>
+     */
     public function jobOpenings(): HasMany
     {
         return $this->hasMany(JobOpening::class);
     }
 
+    /**
+     * @return HasMany<CompanyMatch, $this>
+     */
     public function companyMatches(): HasMany
     {
         return $this->hasMany(CompanyMatch::class);
     }
 
+    /**
+     * @return HasMany<CompanyMatch, $this>
+     */
     public function matches(): HasMany
     {
         return $this->hasMany(CompanyMatch::class);
     }
 
+    /**
+     * @return HasOne<OutreachMessage, $this>
+     */
     public function outreachMessage(): HasOne
     {
         return $this->hasOne(OutreachMessage::class);
     }
 
+    /**
+     * @param  Builder<Company>  $query
+     * @return Builder<Company>
+     */
     public function scopeVerified(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_VERIFIED);

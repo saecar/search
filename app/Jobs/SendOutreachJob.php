@@ -43,6 +43,9 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
         return (string) $this->outreachMessageId;
     }
 
+    /**
+     * @return array<int, object>
+     */
     public function middleware(): array
     {
         return [(new WithoutOverlapping((string) $this->outreachMessageId))->dontRelease()];

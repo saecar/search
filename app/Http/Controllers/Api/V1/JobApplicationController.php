@@ -72,9 +72,9 @@ class JobApplicationController extends Controller
         // Determine CV path
         $cvPath = null;
         if ($request->hasFile('cv')) {
-            $cvPath = $request->file('cv')->store('cv', 'local');
+            $cvPath = (string) $request->file('cv')?->store('cv', 'local');
         } elseif ($request->filled('cv_path')) {
-            $cvPath = $request->string('cv_path');
+            $cvPath = (string) $request->input('cv_path');
         } elseif ($user->profile?->cv_path) {
             $cvPath = $user->profile->cv_path;
         }

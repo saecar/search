@@ -27,6 +27,9 @@ class MatchCompaniesJob implements ShouldQueue
         public ?array $companyIds = null
     ) {}
 
+    /**
+     * @return array<int, object>
+     */
     public function middleware(): array
     {
         return [new RateLimited('gemini-api')];

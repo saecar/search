@@ -17,7 +17,7 @@ class CompanyController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Company::verified()
-            ->with(['jobOpenings' => fn ($q) => $q->aktif()])
+            ->with(['jobOpenings' => fn ($q) => $q->where('aktif', true)])
             ->latest('id');
 
         // Search q across nama & bidang (uses pg_trgm trigram index)
@@ -42,7 +42,7 @@ class CompanyController extends Controller
         // Filter by skill requested in job openings
         if ($skill = $request->input('skill')) {
             $query->whereHas('jobOpenings', function ($sub) use ($skill) {
-                $sub->aktif()->whereRaw('skills_dicari::text ILIKE ?', ["%{$skill}%"]);
+                $sub->where('aktif', true)->whereRaw('skills_dicari::text ILIKE ?', ["%{$skill}%"]);
             });
         }
 
@@ -56,7 +56,7 @@ class CompanyController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $company = Company::with(['jobOpenings' => fn ($q) => $q->aktif()])->findOrFail($id);
+        $company = Company::with(['jobOpenings' => fn ($q) => $q->where('aktif', true)])->findOrFail($id);
 
         $currentUser = $request->user();
         $isOwnerOrAdmin = $currentUser && ($currentUser->id === $company->owner_user_id || $currentUser->isAdmin());

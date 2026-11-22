@@ -34,7 +34,7 @@ class CompanyMatchService
 
         $profileData = [
             'jurusan' => (string) ($profile->jurusan ?? ''),
-            'skills' => (array) ($profile->skills ?? []),
+            'skills' => array_values(array_map('strval', (array) ($profile->skills ?? []))),
             'ringkasan' => (string) ($profile->ringkasan ?? ''),
         ];
 
@@ -96,9 +96,9 @@ class CompanyMatchService
     /**
      * Evaluate a chunk of companies with automatic splitting if response is truncated or invalid JSON.
      *
-     * @param  array<string, mixed>  $profileData
-     * @param  array<int, array<string, mixed>>  $companiesPayload
-     * @return array<int, array<string, mixed>>
+     * @param  array{nama?: string, jurusan?: string, skills: array<string>, ringkasan?: string}  $profileData
+     * @param  array<int, array{id: int, nama_pt: string, bidang?: string, deskripsi?: string}>  $companiesPayload
+     * @return array<int, array{id: int, skor: int, label: string, alasan: string, provider: string, model: string}>
      */
     protected function matchChunkWithAutoSplit(array $profileData, array $companiesPayload): array
     {

@@ -29,6 +29,9 @@ class ScanCvJob implements ShouldQueue
         public string $storagePath
     ) {}
 
+    /**
+     * @return array<int, object>
+     */
     public function middleware(): array
     {
         return [new RateLimited('gemini-api')];

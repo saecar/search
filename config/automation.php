@@ -12,7 +12,7 @@ return [
     */
     'whitelist' => array_values(array_filter(array_map(
         fn (string $email) => strtolower(trim($email)),
-        explode(',', env('AUTOMATION_WHITELIST', ''))
+        explode(',', (string) env('AUTOMATION_WHITELIST', ''))
     ))),
 
     /*
@@ -62,6 +62,6 @@ return [
 
     'allowed_recipients' => array_values(array_filter(array_map(
         fn (string $email) => strtolower(trim($email)),
-        explode(',', env('OUTREACH_ALLOWED_RECIPIENTS', ''))
+        explode(',', (string) env('OUTREACH_ALLOWED_RECIPIENTS', ''))
     ))),
 ];

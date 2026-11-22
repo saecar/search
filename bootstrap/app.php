@@ -20,8 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
 
-        if ($proxies = env('TRUSTED_PROXIES')) {
-            $middleware->trustProxies(at: explode(',', (string) $proxies));
+        $trustedProxies = getenv('TRUSTED_PROXIES') ?: ($_SERVER['TRUSTED_PROXIES'] ?? null);
+        if (is_string($trustedProxies) && $trustedProxies !== '') {
+            $middleware->trustProxies(at: explode(',', $trustedProxies));
         }
 
         $middleware->web(append: [
