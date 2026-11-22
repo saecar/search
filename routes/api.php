@@ -124,6 +124,6 @@ Route::prefix('v1')->group(function () {
 
         // 5. Queue Status & Manual Dispatch
         Route::get('queue-status', [QueueStatusController::class, 'index']);
-        Route::post('queue/send-now', [QueueStatusController::class, 'sendNow']);
+        Route::post('queue/send-now', [QueueStatusController::class, 'sendNow'])->middleware('throttle:5,1');
     });
 });
