@@ -7,6 +7,7 @@ use App\Services\Ai\Contracts\AiProvider;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -32,6 +33,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        Gate::define('viewApiDocs', function ($user = null) {
+            return in_array(app()->environment(), ['local', 'testing', 'staging']);
+        });
     }
 
     /**
