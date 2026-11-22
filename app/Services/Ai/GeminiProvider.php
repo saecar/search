@@ -2,7 +2,10 @@
 
 namespace App\Services\Ai;
 
+use App\Exceptions\AiPermanentException;
+use App\Exceptions\AiTransientException;
 use App\Services\Ai\Contracts\AiProvider;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -34,7 +37,7 @@ class GeminiProvider implements AiProvider
     public function listFlashModels(): array
     {
         if (empty($this->apiKey)) {
-            throw new RuntimeException('GEMINI_API_KEY belum diisi di environment.');
+            throw new AiPermanentException('GEMINI_API_KEY belum diisi di environment.');
         }
 
         $endpoint = rtrim($this->baseUrl, '/')."/models?key={$this->apiKey}";
@@ -139,13 +142,15 @@ class GeminiProvider implements AiProvider
     }
 
     /**
+     * Execute Gemini generateContent with internal exponential backoff for 429 / 5xx.
+     *
      * @param  array<int, mixed>  $parts
      * @param  array<string, mixed>  $schema
      */
     protected function callGenerateContent(array $parts, array $schema): mixed
     {
         if (empty($this->apiKey)) {
-            throw new RuntimeException('GEMINI_API_KEY belum diisi di environment.');
+            throw new AiPermanentException('GEMINI_API_KEY belum diisi di environment.');
         }
 
         $endpoint = rtrim($this->baseUrl, '/')."/models/{$this->model}:generateContent?key={$this->apiKey}";
@@ -163,36 +168,70 @@ class GeminiProvider implements AiProvider
             ],
         ];
 
-        $response = Http::timeout($this->timeout)->post($endpoint, $payload);
+        $maxAttempts = 3;
 
-        if (! $response->successful()) {
-            $this->handleHttpError($response->status(), $response->body());
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                $response = Http::timeout($this->timeout)->post($endpoint, $payload);
+
+                if ($response->successful()) {
+                    $data = $response->json();
+                    $text = $data['candidates'][0]['content']['parts'][0]['text'] ?? null;
+
+                    if ($text === null) {
+                        throw new RuntimeException('Gemini API tidak mengembalikan konten teks.');
+                    }
+
+                    $decoded = json_decode($text, true);
+                    if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
+                        throw new RuntimeException('Gagal mendecode JSON dari Gemini: '.json_last_error_msg());
+                    }
+
+                    Log::info('Gemini AI call success', [
+                        'model' => $this->model,
+                        'tokens' => $data['usageMetadata']['totalTokenCount'] ?? null,
+                    ]);
+
+                    return $decoded;
+                }
+
+                $status = $response->status();
+
+                // If 429 rate limit or 5xx server overload, calculate backoff and retry if attempts remain
+                if (($status === 429 || $status >= 500) && $attempt < $maxAttempts) {
+                    $retryAfter = (int) $response->header('Retry-After');
+                    $delay = $retryAfter > 0 ? $retryAfter : (int) pow(2, $attempt);
+
+                    Log::warning("Gemini API HTTP {$status} hit on attempt {$attempt}/{$maxAttempts}. Backing off for {$delay}s...");
+                    if (! app()->runningUnitTests()) {
+                        sleep($delay);
+                    }
+
+                    continue;
+                }
+
+                // If error is permanent or retries exhausted, handle and throw classified exception
+                $this->handleHttpError($status, $response->body(), $response->header('Retry-After'));
+            } catch (ConnectionException $e) {
+                if ($attempt < $maxAttempts) {
+                    $delay = (int) pow(2, $attempt);
+                    Log::warning("Gemini connection timeout/failure on attempt {$attempt}. Retrying in {$delay}s...");
+                    sleep($delay);
+
+                    continue;
+                }
+
+                throw new AiTransientException("Gemini connection failure: {$e->getMessage()}", 0, null, $e);
+            }
         }
 
-        $data = $response->json();
-        $text = $data['candidates'][0]['content']['parts'][0]['text'] ?? null;
-
-        if ($text === null) {
-            throw new RuntimeException('Gemini API tidak mengembalikan konten teks.');
-        }
-
-        $decoded = json_decode($text, true);
-        if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
-            throw new RuntimeException('Gagal mendecode JSON dari Gemini: '.json_last_error_msg());
-        }
-
-        Log::info('Gemini AI call success', [
-            'model' => $this->model,
-            'tokens' => $data['usageMetadata']['totalTokenCount'] ?? null,
-        ]);
-
-        return $decoded;
+        throw new AiTransientException('Gemini API request failed after retries.');
     }
 
     /**
-     * Format and throw descriptive errors according to HTTP status.
+     * Format and throw descriptive errors according to HTTP status, classifying transient vs permanent.
      */
-    protected function handleHttpError(int $status, string $body): never
+    protected function handleHttpError(int $status, string $body, ?string $retryAfterHeader = null): never
     {
         Log::error('Gemini API Error', [
             'status' => $status,
@@ -201,23 +240,28 @@ class GeminiProvider implements AiProvider
 
         $json = json_decode($body, true);
         $serverMsg = $json['error']['message'] ?? $body;
+        $retryAfter = is_numeric($retryAfterHeader) ? (int) $retryAfterHeader : null;
 
         if ($status === 401 || $status === 403) {
-            throw new RuntimeException("API Key Gemini tidak valid atau tidak memiliki izin akses (HTTP {$status}): {$serverMsg}");
+            throw new AiPermanentException("API Key Gemini tidak valid atau tidak memiliki izin akses (HTTP {$status}): {$serverMsg}", $status);
         }
 
         if ($status === 404) {
-            throw new RuntimeException("Model Gemini [{$this->model}] tidak ditemukan atau sudah tidak tersedia (HTTP 404): {$serverMsg}");
+            throw new AiPermanentException("Model Gemini [{$this->model}] tidak ditemukan atau sudah tidak tersedia (HTTP 404): {$serverMsg}", $status);
+        }
+
+        if ($status === 400) {
+            throw new AiPermanentException("Permintaan tidak valid ke Gemini API (HTTP 400): {$serverMsg}", $status);
         }
 
         if ($status === 429) {
-            throw new RuntimeException("Gemini API mencapai batas permintaan / kuota terlampaui (HTTP 429): {$serverMsg}");
+            throw new AiTransientException("Gemini API mencapai batas permintaan / kuota terlampaui (HTTP 429): {$serverMsg}", $status, $retryAfter);
         }
 
         if ($status >= 500) {
-            throw new RuntimeException("Gemini server error / overload (HTTP {$status}): {$serverMsg}");
+            throw new AiTransientException("Gemini server error / overload (HTTP {$status}): {$serverMsg}", $status);
         }
 
-        throw new RuntimeException("Gemini API error ({$status}): {$serverMsg}");
+        throw new AiPermanentException("Gemini API error ({$status}): {$serverMsg}", $status);
     }
 }

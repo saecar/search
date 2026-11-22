@@ -6,6 +6,7 @@ use App\Models\CompanyMatch;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -172,4 +173,80 @@ test('user can bulk select matches', function () {
 
     expect($match1->fresh()->is_selected)->toBeTrue()
         ->and($match2->fresh()->is_selected)->toBeTrue();
+});
+
+test('match companies automatically splits chunk if response is truncated or invalid json', function () {
+    $user = User::factory()->create(['email' => 'whitelist1@example.com']);
+    Profile::create([
+        'user_id' => $user->id,
+        'jurusan' => 'Informatika',
+        'skills' => ['Laravel'],
+        'ringkasan' => 'Ringkasan',
+    ]);
+
+    $c1 = Company::factory()->create(['status' => Company::STATUS_VERIFIED]);
+    $c2 = Company::factory()->create(['status' => Company::STATUS_VERIFIED]);
+
+    $calls = 0;
+    Http::fake([
+        '*generativelanguage.googleapis.com*' => function (Request $request) use (&$calls, $c1, $c2) {
+            $calls++;
+            $data = json_decode($request->body(), true);
+            $text = $data['contents'][0]['parts'][0]['text'] ?? '';
+
+            // First call has both companies and returns truncated invalid JSON
+            if (str_contains($text, '"id":'.$c1->id) && str_contains($text, '"id":'.$c2->id)) {
+                return Http::response([
+                    'candidates' => [
+                        [
+                            'content' => [
+                                'parts' => [
+                                    ['text' => '[{"id":'.$c1->id.',"skor":80,"label":"cocok","alasan":"Truncated here...'],
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            // Split calls have 1 company each and return valid JSON
+            $targetId = str_contains($text, '"id":'.$c1->id) ? $c1->id : $c2->id;
+
+            return Http::response([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                [
+                                    'text' => json_encode([
+                                        [
+                                            'id' => $targetId,
+                                            'skor' => 85,
+                                            'label' => 'cocok',
+                                            'alasan' => 'Sukses setelah auto split',
+                                        ],
+                                    ]),
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ]);
+        },
+    ]);
+
+    $job = new MatchCompaniesJob($user->id, [$c1->id, $c2->id]);
+    app()->call([$job, 'handle']);
+
+    $this->assertDatabaseHas('company_matches', [
+        'user_id' => $user->id,
+        'company_id' => $c1->id,
+        'skor' => 85,
+    ]);
+
+    $this->assertDatabaseHas('company_matches', [
+        'user_id' => $user->id,
+        'company_id' => $c2->id,
+        'skor' => 85,
+    ]);
 });

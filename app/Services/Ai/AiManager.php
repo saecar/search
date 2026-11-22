@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai;
 
+use App\Exceptions\AiPermanentException;
 use App\Services\Ai\Contracts\AiProvider;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -41,6 +42,7 @@ class AiManager
 
     /**
      * Execute an AI operation with automatic retry once and fallback to lighter Gemini model if configured.
+     * Permanent errors (400, 401, 403, 404) are NOT retried and NOT failed over.
      *
      * @template T
      *
@@ -50,17 +52,24 @@ class AiManager
     public function execute(string $task, callable $operation): mixed
     {
         $primary = $this->forTask($task);
-        $fallbackModel = (string) config('ai.gemini.fallback_model', 'gemini-3.5-flash-lite');
+        $fallbackModel = (string) config('ai.gemini.fallback_model', 'gemini-3.1-flash-lite');
 
         try {
             // Attempt 1: Primary provider & model
             return $operation($primary);
+        } catch (AiPermanentException $pe) {
+            // Permanent errors are NOT retried and NOT failed over
+            Log::error("Permanent AI Error on task [{$task}]: {$pe->getMessage()}");
+
+            throw $pe;
         } catch (Throwable $e1) {
-            Log::warning("AI Primary Provider ({$primary->getName()} / {$primary->getModel()}) error on task [{$task}]: {$e1->getMessage()}. Retrying once...");
+            Log::warning("AI Primary Provider ({$primary->getName()} / {$primary->getModel()}) transient error on task [{$task}]: {$e1->getMessage()}. Retrying once...");
 
             try {
                 // Attempt 2: Primary provider retry
                 return $operation($primary);
+            } catch (AiPermanentException $pe2) {
+                throw $pe2;
             } catch (Throwable $e2) {
                 Log::warning("AI Primary Provider retry failed on task [{$task}]: {$e2->getMessage()}");
 
@@ -81,7 +90,7 @@ class AiManager
         return match ($name) {
             'gemini' => new GeminiProvider(
                 apiKey: (string) config('ai.gemini.api_key', ''),
-                model: $model ?: (string) config('ai.gemini.model', 'gemini-3.8-flash'),
+                model: $model ?: (string) config('ai.gemini.model', 'gemini-3.5-flash-lite'),
                 baseUrl: (string) config('ai.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'),
                 timeout: (int) config('ai.gemini.timeout', 30)
             ),

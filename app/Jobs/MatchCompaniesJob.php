@@ -8,6 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -25,6 +26,11 @@ class MatchCompaniesJob implements ShouldQueue
         public int $userId,
         public ?array $companyIds = null
     ) {}
+
+    public function middleware(): array
+    {
+        return [new RateLimited('gemini-api')];
+    }
 
     public function handle(CompanyMatchService $service): void
     {

@@ -11,6 +11,7 @@ use App\Services\Ai\Contracts\AiProvider;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 class CompanyMatchService
 {
@@ -53,7 +54,7 @@ class CompanyMatchService
 
         $matchedRecords = collect();
 
-        // Process in chunks of 15 (requirement: 10-20 companies per AI call)
+        // Process in chunks of 15 (requirement: max 10-20 companies per AI call)
         $companies->chunk(15)->each(function (Collection $chunk) use ($user, $profileData, &$matchedRecords) {
             $companiesPayload = $chunk->map(fn (Company $c) => [
                 'id' => $c->id,
@@ -62,10 +63,7 @@ class CompanyMatchService
                 'deskripsi' => $c->deskripsi ?? '',
             ])->values()->all();
 
-            /** @var array<int, array{id: int, skor: int, label: string, alasan: string, provider: string, model: string}> $rawResults */
-            $rawResults = $this->aiManager->execute('match', function (AiProvider $provider) use ($profileData, $companiesPayload) {
-                return $provider->matchCompanies($profileData, $companiesPayload);
-            });
+            $rawResults = $this->matchChunkWithAutoSplit($profileData, $companiesPayload);
 
             // Sanitize all AI outputs before storing
             $sanitizedResults = AiOutputSanitizer::sanitizeCompanyMatches($rawResults);
@@ -93,5 +91,40 @@ class CompanyMatchService
         Log::info("AI Match completed for user #{$user->id}: {$matchedRecords->count()} companies evaluated.");
 
         return $matchedRecords;
+    }
+
+    /**
+     * Evaluate a chunk of companies with automatic splitting if response is truncated or invalid JSON.
+     *
+     * @param  array<string, mixed>  $profileData
+     * @param  array<int, array<string, mixed>>  $companiesPayload
+     * @return array<int, array<string, mixed>>
+     */
+    protected function matchChunkWithAutoSplit(array $profileData, array $companiesPayload): array
+    {
+        try {
+            return $this->aiManager->execute('match', function (AiProvider $provider) use ($profileData, $companiesPayload) {
+                return $provider->matchCompanies($profileData, $companiesPayload);
+            });
+        } catch (Throwable $e) {
+            // If output error / JSON truncation occurs and chunk can be split
+            if (count($companiesPayload) > 1 && (
+                str_contains($e->getMessage(), 'JSON') ||
+                str_contains($e->getMessage(), 'bukan array') ||
+                str_contains($e->getMessage(), 'konten teks')
+            )) {
+                Log::warning('Company match chunk failed ('.count($companiesPayload)." PTs), auto-splitting: {$e->getMessage()}");
+                $half = (int) ceil(count($companiesPayload) / 2);
+                $firstHalf = array_slice($companiesPayload, 0, $half);
+                $secondHalf = array_slice($companiesPayload, $half);
+
+                $results1 = $this->matchChunkWithAutoSplit($profileData, $firstHalf);
+                $results2 = $this->matchChunkWithAutoSplit($profileData, $secondHalf);
+
+                return array_merge($results1, $results2);
+            }
+
+            throw $e;
+        }
     }
 }

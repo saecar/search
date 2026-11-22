@@ -48,6 +48,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('ai-operations', function (Request $request) {
             return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip());
         });
+
+        RateLimiter::for('gemini-api', function (object $job) {
+            $rpm = (int) config('ai.gemini.rpm', 15);
+
+            return Limit::perMinute($rpm);
+        });
     }
 
     /**

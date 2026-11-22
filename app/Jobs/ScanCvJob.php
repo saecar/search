@@ -8,6 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -27,6 +28,11 @@ class ScanCvJob implements ShouldQueue
         public int $profileId,
         public string $storagePath
     ) {}
+
+    public function middleware(): array
+    {
+        return [new RateLimited('gemini-api')];
+    }
 
     public function handle(CvScanService $cvScanService): void
     {

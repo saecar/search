@@ -1,5 +1,9 @@
 <?php
 
+use App\Exceptions\AiPermanentException;
+use App\Jobs\GenerateDraftJob;
+use App\Jobs\MatchCompaniesJob;
+use App\Jobs\ScanCvJob;
 use App\Services\Ai\AiManager;
 use App\Services\Ai\AiOutputSanitizer;
 use App\Services\Ai\GeminiProvider;
@@ -169,34 +173,27 @@ test('ai manager retries once and fails over to lighter fallback model on failur
     Config::set('ai.gemini.fallback_model', 'gemini-3.5-flash-lite');
     Config::set('ai.tasks.cv', 'gemini');
 
-    // Attempt 1 & 2 fail on primary model, fallback model succeeds
-    $attempt = 0;
+    // Primary model (gemini-3.8-flash) fails, fallback model (gemini-3.5-flash-lite) succeeds
     Http::fake([
-        '*generativelanguage.googleapis.com*' => function () use (&$attempt) {
-            $attempt++;
-            if ($attempt <= 2) {
-                return Http::response(['error' => ['message' => '503 Service Unavailable']], 503);
-            }
-
-            return Http::response([
-                'candidates' => [
-                    [
-                        'content' => [
-                            'parts' => [
-                                [
-                                    'text' => json_encode([
-                                        'nama' => 'Fallback Candidate',
-                                        'jurusan' => 'Teknik Komputer',
-                                        'skills' => ['C++', 'Linux'],
-                                        'ringkasan' => 'Extracted via fallback model.',
-                                    ]),
-                                ],
+        '*models/gemini-3.8-flash:generateContent*' => Http::response(['error' => ['message' => '503 Service Unavailable']], 503),
+        '*models/gemini-3.5-flash-lite:generateContent*' => Http::response([
+            'candidates' => [
+                [
+                    'content' => [
+                        'parts' => [
+                            [
+                                'text' => json_encode([
+                                    'nama' => 'Fallback Candidate',
+                                    'jurusan' => 'Teknik Komputer',
+                                    'skills' => ['C++', 'Linux'],
+                                    'ringkasan' => 'Extracted via fallback model.',
+                                ]),
                             ],
                         ],
                     ],
                 ],
-            ]);
-        },
+            ],
+        ]),
     ]);
 
     $tempPdf = tempnam(sys_get_temp_dir(), 'test_cv_fallback_').'.pdf';
@@ -210,4 +207,80 @@ test('ai manager retries once and fails over to lighter fallback model on failur
     expect($result)->toBeArray()
         ->and($result['nama'])->toBe('Fallback Candidate')
         ->and($result['model'])->toBe('gemini-3.5-flash-lite');
+});
+
+test('gemini provider handles http 429 with exponential backoff and retry-after header', function () {
+    $attempts = 0;
+    Http::fake([
+        '*generativelanguage.googleapis.com*' => function () use (&$attempts) {
+            $attempts++;
+            if ($attempts === 1) {
+                return Http::response(
+                    ['error' => ['message' => 'Resource exhausted (rate limit)']],
+                    429,
+                    ['Retry-After' => '1']
+                );
+            }
+
+            return Http::response([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                [
+                                    'text' => json_encode([
+                                        'subjek' => 'Subjek Setelah 429 Backoff',
+                                        'isi' => 'Isi setelah retry.',
+                                    ]),
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ]);
+        },
+    ]);
+
+    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-3.5-flash-lite');
+    $result = $provider->generateDraft(
+        ['nama' => 'Budi', 'jurusan' => 'TI', 'skills' => ['PHP']],
+        ['id' => 1, 'nama_pt' => 'PT Sukses', 'bidang' => 'IT']
+    );
+
+    expect($attempts)->toBe(2)
+        ->and($result['subjek'])->toBe('Subjek Setelah 429 Backoff');
+});
+
+test('gemini provider throws permanent exception on http 404 model not found without retrying', function () {
+    $attempts = 0;
+    Http::fake([
+        '*generativelanguage.googleapis.com*' => function () use (&$attempts) {
+            $attempts++;
+
+            return Http::response(
+                ['error' => ['code' => 404, 'message' => 'models/unknown-model is not found']],
+                404
+            );
+        },
+    ]);
+
+    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'unknown-model');
+
+    expect(fn () => $provider->generateDraft(
+        ['nama' => 'Budi', 'jurusan' => 'TI', 'skills' => ['PHP']],
+        ['id' => 1, 'nama_pt' => 'PT Sukses', 'bidang' => 'IT']
+    ))->toThrow(AiPermanentException::class, 'tidak ditemukan atau sudah tidak tersedia');
+
+    // Permanent errors must not be retried in the loop
+    expect($attempts)->toBe(1);
+});
+
+test('ai jobs define rate limited middleware for gemini-api', function () {
+    $scanJob = new ScanCvJob(1, 'dummy/path');
+    $matchJob = new MatchCompaniesJob(1);
+    $draftJob = new GenerateDraftJob(1);
+
+    expect($scanJob->middleware())->toHaveCount(1)
+        ->and($matchJob->middleware())->toHaveCount(1)
+        ->and($draftJob->middleware())->toHaveCount(1);
 });
