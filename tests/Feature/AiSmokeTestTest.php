@@ -12,9 +12,7 @@ uses(RefreshDatabase::class);
 
 test('ai smoke test command runs opt-in dummy check and sends NO emails', function () {
     Config::set('ai.gemini.api_key', 'test-gemini-key');
-    Config::set('ai.gemini.model', 'gemini-2.5-flash');
-    Config::set('ai.claude.api_key', 'test-claude-key');
-    Config::set('ai.claude.model', 'claude-3-7-sonnet-20250219');
+    Config::set('ai.gemini.model', 'gemini-3.8-flash');
 
     // Mock Gemini API
     Http::fake([
@@ -30,18 +28,6 @@ test('ai smoke test command runs opt-in dummy check and sends NO emails', functi
                                 ]),
                             ],
                         ],
-                    ],
-                ],
-            ],
-        ]),
-        '*api.anthropic.com/v1/messages*' => Http::response([
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'generate_draft',
-                    'input' => [
-                        'subjek' => 'Smoke Test Claude Draft',
-                        'isi' => 'Yth HRD, draft dari Claude smoke test...',
                     ],
                 ],
             ],
@@ -64,8 +50,7 @@ test('ai smoke test command runs opt-in dummy check and sends NO emails', functi
 
     expect($exitCode)->toBe(0)
         ->and($output)->toContain('Menguji AI Provider [gemini]')
-        ->and($output)->toContain('Menguji AI Provider [claude]')
-        ->and($output)->toContain('Semua provider AI yang diuji berhasil merespons')
+        ->and($output)->toContain('Smoke test Gemini AI berhasil merespons')
         ->and($emailCalled)->toBeFalse();
 
     // Verify absolutely no email record or log was created
@@ -73,4 +58,40 @@ test('ai smoke test command runs opt-in dummy check and sends NO emails', functi
         ->and(SendLog::count())->toBe(0);
 
     GmailService::stopFaking();
+});
+
+test('ai smoke test command lists models via --list-models option', function () {
+    Config::set('ai.gemini.api_key', 'test-gemini-key');
+
+    Http::fake([
+        '*generativelanguage.googleapis.com/v1beta/models*' => Http::response([
+            'models' => [
+                ['name' => 'models/gemini-3.8-flash', 'displayName' => 'Gemini 3.8 Flash', 'description' => 'Fast flash model'],
+                ['name' => 'models/gemini-3.5-flash-lite', 'displayName' => 'Gemini 3.5 Flash Lite', 'description' => 'Lightweight model'],
+            ],
+        ]),
+    ]);
+
+    $exitCode = Artisan::call('ai:smoke', [
+        '--list-models' => true,
+    ]);
+
+    $output = Artisan::output();
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('gemini-3.8-flash')
+        ->and($output)->toContain('gemini-3.5-flash-lite');
+});
+
+test('ai smoke test command fails gracefully when API key is missing', function () {
+    Config::set('ai.gemini.api_key', '');
+
+    $exitCode = Artisan::call('ai:smoke', [
+        '--force' => true,
+    ]);
+
+    $output = Artisan::output();
+
+    expect($exitCode)->toBe(1)
+        ->and($output)->toContain('KEY BELUM DIISI');
 });

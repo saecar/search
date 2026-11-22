@@ -26,6 +26,41 @@ class GeminiProvider implements AiProvider
         return $this->model;
     }
 
+    /**
+     * List available Flash models for the configured API key.
+     *
+     * @return array<int, array{id: string, name: string, description: string}>
+     */
+    public function listFlashModels(): array
+    {
+        if (empty($this->apiKey)) {
+            throw new RuntimeException('GEMINI_API_KEY belum diisi di environment.');
+        }
+
+        $endpoint = rtrim($this->baseUrl, '/')."/models?key={$this->apiKey}";
+        $response = Http::timeout($this->timeout)->get($endpoint);
+
+        if (! $response->successful()) {
+            $this->handleHttpError($response->status(), $response->body());
+        }
+
+        $data = $response->json();
+        $models = [];
+
+        foreach ($data['models'] ?? [] as $m) {
+            $modelId = str_replace('models/', '', (string) ($m['name'] ?? ''));
+            if (str_contains(strtolower($modelId), 'flash')) {
+                $models[] = [
+                    'id' => $modelId,
+                    'name' => (string) ($m['displayName'] ?? $modelId),
+                    'description' => (string) ($m['description'] ?? ''),
+                ];
+            }
+        }
+
+        return $models;
+    }
+
     public function scanCv(string $pdfPath): array
     {
         if (! file_exists($pdfPath)) {
@@ -109,6 +144,10 @@ class GeminiProvider implements AiProvider
      */
     protected function callGenerateContent(array $parts, array $schema): mixed
     {
+        if (empty($this->apiKey)) {
+            throw new RuntimeException('GEMINI_API_KEY belum diisi di environment.');
+        }
+
         $endpoint = rtrim($this->baseUrl, '/')."/models/{$this->model}:generateContent?key={$this->apiKey}";
 
         $payload = [
@@ -127,11 +166,7 @@ class GeminiProvider implements AiProvider
         $response = Http::timeout($this->timeout)->post($endpoint, $payload);
 
         if (! $response->successful()) {
-            Log::error('Gemini API Error', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-            ]);
-            throw new RuntimeException("Gemini API error ({$response->status()}): {$response->body()}");
+            $this->handleHttpError($response->status(), $response->body());
         }
 
         $data = $response->json();
@@ -148,9 +183,41 @@ class GeminiProvider implements AiProvider
 
         Log::info('Gemini AI call success', [
             'model' => $this->model,
-            'usage' => $data['usageMetadata'] ?? [],
+            'tokens' => $data['usageMetadata']['totalTokenCount'] ?? null,
         ]);
 
         return $decoded;
+    }
+
+    /**
+     * Format and throw descriptive errors according to HTTP status.
+     */
+    protected function handleHttpError(int $status, string $body): never
+    {
+        Log::error('Gemini API Error', [
+            'status' => $status,
+            'body' => $body,
+        ]);
+
+        $json = json_decode($body, true);
+        $serverMsg = $json['error']['message'] ?? $body;
+
+        if ($status === 401 || $status === 403) {
+            throw new RuntimeException("API Key Gemini tidak valid atau tidak memiliki izin akses (HTTP {$status}): {$serverMsg}");
+        }
+
+        if ($status === 404) {
+            throw new RuntimeException("Model Gemini [{$this->model}] tidak ditemukan atau sudah tidak tersedia (HTTP 404): {$serverMsg}");
+        }
+
+        if ($status === 429) {
+            throw new RuntimeException("Gemini API mencapai batas permintaan / kuota terlampaui (HTTP 429): {$serverMsg}");
+        }
+
+        if ($status >= 500) {
+            throw new RuntimeException("Gemini server error / overload (HTTP {$status}): {$serverMsg}");
+        }
+
+        throw new RuntimeException("Gemini API error ({$status}): {$serverMsg}");
     }
 }

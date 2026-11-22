@@ -2,7 +2,6 @@
 
 use App\Services\Ai\AiManager;
 use App\Services\Ai\AiOutputSanitizer;
-use App\Services\Ai\ClaudeProvider;
 use App\Services\Ai\GeminiProvider;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
@@ -12,7 +11,7 @@ uses(TestCase::class);
 
 test('gemini provider parses cv scan correctly', function () {
     Http::fake([
-        '*models/gemini-2.5-flash:generateContent*' => Http::response([
+        '*generativelanguage.googleapis.com*' => Http::response([
             'candidates' => [
                 [
                     'content' => [
@@ -36,7 +35,7 @@ test('gemini provider parses cv scan correctly', function () {
     $tempPdf = tempnam(sys_get_temp_dir(), 'test_cv_').'.pdf';
     file_put_contents($tempPdf, '%PDF-1.4 fake pdf content');
 
-    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-2.5-flash');
+    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-3.8-flash');
     $result = $provider->scanCv($tempPdf);
 
     @unlink($tempPdf);
@@ -47,12 +46,12 @@ test('gemini provider parses cv scan correctly', function () {
         ->and($result['skills'])->toBe(['Laravel', 'PostgreSQL', 'Docker'])
         ->and($result['ringkasan'])->toContain('Mahasiswa semester 6')
         ->and($result['provider'])->toBe('gemini')
-        ->and($result['model'])->toBe('gemini-2.5-flash');
+        ->and($result['model'])->toBe('gemini-3.8-flash');
 });
 
 test('gemini provider parses company match correctly', function () {
     Http::fake([
-        '*models/gemini-2.5-flash:generateContent*' => Http::response([
+        '*generativelanguage.googleapis.com*' => Http::response([
             'candidates' => [
                 [
                     'content' => [
@@ -80,7 +79,7 @@ test('gemini provider parses company match correctly', function () {
         ]),
     ]);
 
-    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-2.5-flash');
+    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-3.8-flash');
     $result = $provider->matchCompanies(
         ['jurusan' => 'Teknik Informatika', 'skills' => ['Laravel']],
         [
@@ -99,7 +98,7 @@ test('gemini provider parses company match correctly', function () {
 
 test('gemini provider parses draft outreach correctly', function () {
     Http::fake([
-        '*models/gemini-2.5-flash:generateContent*' => Http::response([
+        '*generativelanguage.googleapis.com*' => Http::response([
             'candidates' => [
                 [
                     'content' => [
@@ -117,7 +116,7 @@ test('gemini provider parses draft outreach correctly', function () {
         ]),
     ]);
 
-    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-2.5-flash');
+    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-3.8-flash');
     $result = $provider->generateDraft(
         ['nama' => 'Budi Santoso', 'jurusan' => 'TI', 'skills' => ['PHP']],
         ['id' => 1, 'nama_pt' => 'PT Maju Bersama', 'bidang' => 'Software']
@@ -129,112 +128,23 @@ test('gemini provider parses draft outreach correctly', function () {
         ->and($result['provider'])->toBe('gemini');
 });
 
-test('claude provider parses cv scan via tool use correctly', function () {
+test('gemini provider listFlashModels filters flash models correctly', function () {
     Http::fake([
-        '*api.anthropic.com/v1/messages*' => Http::response([
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'extract_cv',
-                    'input' => [
-                        'nama' => 'Siti Nurhaliza',
-                        'jurusan' => 'Sistem Informasi',
-                        'skills' => ['Python', 'SQL', 'Data Analysis'],
-                        'ringkasan' => 'Tertarik pada pengolahan data dan business intelligence.',
-                    ],
-                ],
-            ],
-            'usage' => ['input_tokens' => 100, 'output_tokens' => 50],
-        ]),
-    ]);
-
-    $tempPdf = tempnam(sys_get_temp_dir(), 'test_cv_claude_').'.pdf';
-    file_put_contents($tempPdf, '%PDF-1.4 fake pdf content');
-
-    $provider = new ClaudeProvider(apiKey: 'fake-anthropic-key', model: 'claude-3-7-sonnet-20250219');
-    $result = $provider->scanCv($tempPdf);
-
-    @unlink($tempPdf);
-
-    expect($result)->toBeArray()
-        ->and($result['nama'])->toBe('Siti Nurhaliza')
-        ->and($result['jurusan'])->toBe('Sistem Informasi')
-        ->and($result['skills'])->toBe(['Python', 'SQL', 'Data Analysis'])
-        ->and($result['provider'])->toBe('claude')
-        ->and($result['model'])->toBe('claude-3-7-sonnet-20250219');
-});
-
-test('claude provider parses company match correctly', function () {
-    Http::fake([
-        '*api.anthropic.com/v1/messages*' => Http::response([
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'match_companies',
-                    'input' => [
-                        'matches' => [
-                            [
-                                'id' => 10,
-                                'skor' => 92,
-                                'label' => 'cocok',
-                                'alasan' => 'Sangat cocok dengan stack cloud.',
-                            ],
-                            [
-                                'id' => 11,
-                                'skor' => 30,
-                                'label' => 'tidak_cocok',
-                                'alasan' => 'Bidang tidak relevan.',
-                            ],
-                        ],
-                    ],
-                ],
+        '*generativelanguage.googleapis.com/v1beta/models*' => Http::response([
+            'models' => [
+                ['name' => 'models/gemini-3.8-flash', 'displayName' => 'Gemini 3.8 Flash', 'description' => 'Fast flash model'],
+                ['name' => 'models/gemini-3.5-flash-lite', 'displayName' => 'Gemini 3.5 Flash Lite', 'description' => 'Lightweight model'],
+                ['name' => 'models/gemini-pro', 'displayName' => 'Gemini Pro', 'description' => 'Pro model'],
             ],
         ]),
     ]);
 
-    $provider = new ClaudeProvider(apiKey: 'fake-key', model: 'claude-3-7-sonnet-20250219');
-    $result = $provider->matchCompanies(
-        ['jurusan' => 'TI', 'skills' => ['AWS', 'Docker']],
-        [
-            ['id' => 10, 'nama_pt' => 'PT Cloud Services', 'bidang' => 'Cloud'],
-            ['id' => 11, 'nama_pt' => 'PT Tekstil', 'bidang' => 'Manufaktur'],
-        ]
-    );
+    $provider = new GeminiProvider(apiKey: 'fake-key', model: 'gemini-3.8-flash');
+    $models = $provider->listFlashModels();
 
-    expect($result)->toHaveCount(2)
-        ->and($result[0]['id'])->toBe(10)
-        ->and($result[0]['skor'])->toBe(92)
-        ->and($result[0]['label'])->toBe('cocok')
-        ->and($result[0]['provider'])->toBe('claude')
-        ->and($result[1]['label'])->toBe('tidak_cocok');
-});
-
-test('claude provider parses draft generation correctly', function () {
-    Http::fake([
-        '*api.anthropic.com/v1/messages*' => Http::response([
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'generate_draft',
-                    'input' => [
-                        'subjek' => 'Lamaran PKL Claude - Siti Nurhaliza',
-                        'isi' => 'Yth HRD PT Cloud Services, saya bermaksud mengajukan lamaran...',
-                    ],
-                ],
-            ],
-        ]),
-    ]);
-
-    $provider = new ClaudeProvider(apiKey: 'fake-key', model: 'claude-3-7-sonnet-20250219');
-    $result = $provider->generateDraft(
-        ['nama' => 'Siti', 'jurusan' => 'SI', 'skills' => ['Python']],
-        ['id' => 10, 'nama_pt' => 'PT Cloud Services', 'bidang' => 'Cloud']
-    );
-
-    expect($result)->toBeArray()
-        ->and($result['subjek'])->toBe('Lamaran PKL Claude - Siti Nurhaliza')
-        ->and($result['isi'])->toContain('PT Cloud Services')
-        ->and($result['provider'])->toBe('claude');
+    expect($models)->toHaveCount(2)
+        ->and($models[0]['id'])->toBe('gemini-3.8-flash')
+        ->and($models[1]['id'])->toBe('gemini-3.5-flash-lite');
 });
 
 test('ai output sanitizer strips html tags and email header injections', function () {
@@ -242,40 +152,51 @@ test('ai output sanitizer strips html tags and email header injections', functio
         'subjek' => "Lamaran PKL\r\nBcc: hacker@evil.com\r\nSubject: Injected",
         'isi' => "Halo HRD <script>alert('xss')</script>\nSaya tertarik pada PT Maju.",
         'provider' => 'gemini',
-        'model' => 'gemini-2.5-flash',
+        'model' => 'gemini-3.8-flash',
     ];
 
     $sanitized = AiOutputSanitizer::sanitizeDraft($rawDraft);
 
-    // Subject must NOT contain \r or \n
     expect($sanitized['subjek'])->not->toContain("\r")
         ->and($sanitized['subjek'])->not->toContain("\n")
         ->and($sanitized['isi'])->not->toContain('<script>')
         ->and($sanitized['isi'])->toContain('Saya tertarik pada PT Maju.');
 });
 
-test('ai manager retries once and fails over to fallback provider on failure', function () {
+test('ai manager retries once and fails over to lighter fallback model on failure', function () {
     Config::set('ai.default', 'gemini');
-    Config::set('ai.fallback', 'claude');
+    Config::set('ai.gemini.model', 'gemini-3.8-flash');
+    Config::set('ai.gemini.fallback_model', 'gemini-3.5-flash-lite');
     Config::set('ai.tasks.cv', 'gemini');
 
-    // Gemini fails both attempts, then Claude succeeds
+    // Attempt 1 & 2 fail on primary model, fallback model succeeds
+    $attempt = 0;
     Http::fake([
-        '*generativelanguage.googleapis.com*' => Http::response(['error' => 'API quota exceeded'], 429),
-        '*api.anthropic.com/v1/messages*' => Http::response([
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'extract_cv',
-                    'input' => [
-                        'nama' => 'Fallback Candidate',
-                        'jurusan' => 'Teknik Komputer',
-                        'skills' => ['C++', 'Linux'],
-                        'ringkasan' => 'Extracted via Claude fallback.',
+        '*generativelanguage.googleapis.com*' => function () use (&$attempt) {
+            $attempt++;
+            if ($attempt <= 2) {
+                return Http::response(['error' => ['message' => '503 Service Unavailable']], 503);
+            }
+
+            return Http::response([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                [
+                                    'text' => json_encode([
+                                        'nama' => 'Fallback Candidate',
+                                        'jurusan' => 'Teknik Komputer',
+                                        'skills' => ['C++', 'Linux'],
+                                        'ringkasan' => 'Extracted via fallback model.',
+                                    ]),
+                                ],
+                            ],
+                        ],
                     ],
                 ],
-            ],
-        ]),
+            ]);
+        },
     ]);
 
     $tempPdf = tempnam(sys_get_temp_dir(), 'test_cv_fallback_').'.pdf';
@@ -288,5 +209,5 @@ test('ai manager retries once and fails over to fallback provider on failure', f
 
     expect($result)->toBeArray()
         ->and($result['nama'])->toBe('Fallback Candidate')
-        ->and($result['provider'])->toBe('claude');
+        ->and($result['model'])->toBe('gemini-3.5-flash-lite');
 });

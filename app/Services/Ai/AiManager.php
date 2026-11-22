@@ -15,21 +15,22 @@ class AiManager
     protected array $providers = [];
 
     /**
-     * Build or retrieve an AI provider instance by name.
+     * Build or retrieve an AI provider instance by name and optional model.
      */
-    public function provider(?string $name = null): AiProvider
+    public function provider(?string $name = null, ?string $model = null): AiProvider
     {
-        $name = $name ?: config('ai.default', 'gemini');
+        $name = $name ?: (string) config('ai.default', 'gemini');
+        $cacheKey = $model ? "{$name}:{$model}" : $name;
 
-        if (! isset($this->providers[$name])) {
-            $this->providers[$name] = $this->createProvider($name);
+        if (! isset($this->providers[$cacheKey])) {
+            $this->providers[$cacheKey] = $this->createProvider($name, $model);
         }
 
-        return $this->providers[$name];
+        return $this->providers[$cacheKey];
     }
 
     /**
-     * Resolve provider for a specific task (cv, match, draft) with fallback.
+     * Resolve provider for a specific task (cv, match, draft).
      */
     public function forTask(string $task): AiProvider
     {
@@ -39,7 +40,7 @@ class AiManager
     }
 
     /**
-     * Execute an AI operation with automatic retry once and fallback provider if configured.
+     * Execute an AI operation with automatic retry once and fallback to lighter Gemini model if configured.
      *
      * @template T
      *
@@ -49,13 +50,13 @@ class AiManager
     public function execute(string $task, callable $operation): mixed
     {
         $primary = $this->forTask($task);
-        $fallbackName = config('ai.fallback');
+        $fallbackModel = (string) config('ai.gemini.fallback_model', 'gemini-3.5-flash-lite');
 
         try {
-            // Attempt 1: Primary provider
+            // Attempt 1: Primary provider & model
             return $operation($primary);
         } catch (Throwable $e1) {
-            Log::warning("AI Primary Provider ({$primary->getName()}) error on task [{$task}]: {$e1->getMessage()}. Retrying once...");
+            Log::warning("AI Primary Provider ({$primary->getName()} / {$primary->getModel()}) error on task [{$task}]: {$e1->getMessage()}. Retrying once...");
 
             try {
                 // Attempt 2: Primary provider retry
@@ -63,9 +64,9 @@ class AiManager
             } catch (Throwable $e2) {
                 Log::warning("AI Primary Provider retry failed on task [{$task}]: {$e2->getMessage()}");
 
-                if ($fallbackName && $fallbackName !== $primary->getName()) {
-                    Log::info("Failing over to AI Fallback Provider [{$fallbackName}] for task [{$task}]");
-                    $fallback = $this->provider($fallbackName);
+                if (! empty($fallbackModel) && $fallbackModel !== $primary->getModel()) {
+                    Log::info("Failing over to AI Fallback Model [{$fallbackModel}] on Gemini for task [{$task}]");
+                    $fallback = $this->provider('gemini', $fallbackModel);
 
                     return $operation($fallback);
                 }
@@ -75,22 +76,22 @@ class AiManager
         }
     }
 
-    protected function createProvider(string $name): AiProvider
+    protected function createProvider(string $name, ?string $model = null): AiProvider
     {
         return match ($name) {
             'gemini' => new GeminiProvider(
                 apiKey: (string) config('ai.gemini.api_key', ''),
-                model: (string) config('ai.gemini.model'),
+                model: $model ?: (string) config('ai.gemini.model', 'gemini-3.8-flash'),
                 baseUrl: (string) config('ai.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'),
                 timeout: (int) config('ai.gemini.timeout', 30)
             ),
-            'claude' => new ClaudeProvider(
+            'claude' => class_exists(ClaudeProvider::class) ? new ClaudeProvider(
                 apiKey: (string) config('ai.claude.api_key', ''),
-                model: (string) config('ai.claude.model'),
+                model: $model ?: (string) config('ai.claude.model', 'claude-3-7-sonnet-20250219'),
                 version: (string) config('ai.claude.version', '2023-06-01'),
                 baseUrl: (string) config('ai.claude.base_url', 'https://api.anthropic.com/v1'),
                 timeout: (int) config('ai.claude.timeout', 30)
-            ),
+            ) : throw new InvalidArgumentException('Claude provider tidak aktif.'),
             default => throw new InvalidArgumentException("AI Provider [{$name}] tidak didukung."),
         };
     }
