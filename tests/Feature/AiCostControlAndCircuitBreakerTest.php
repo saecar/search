@@ -37,7 +37,7 @@ test('user cv scan daily quota is enforced', function () {
         'created_at' => now(),
     ]);
 
-    $file = UploadedFile::fake()->create('resume.pdf', 500, 'application/pdf');
+    $file = UploadedFile::fake()->createWithContent('resume.pdf', "%PDF-1.5\nMock PDF\n%%EOF");
 
     $response = $this->actingAs($user, 'sanctum')
         ->postJson('/api/v1/cv/scan', ['cv' => $file]);
@@ -54,8 +54,9 @@ test('pdf file size exceeding limit is rejected', function () {
     $user = User::factory()->create(['role' => User::ROLE_PELAMAR]);
     Config::set('ai.max_pdf_size_kb', 1000); // 1MB limit
 
-    // Create 2MB file
-    $largeFile = UploadedFile::fake()->create('large.pdf', 2048, 'application/pdf');
+    // Create 2MB genuine PDF file
+    $largeContent = "%PDF-1.5\n".str_repeat('X', 1500 * 1024);
+    $largeFile = UploadedFile::fake()->createWithContent('large.pdf', $largeContent);
 
     $response = $this->actingAs($user, 'sanctum')
         ->postJson('/api/v1/cv/scan', ['cv' => $largeFile]);

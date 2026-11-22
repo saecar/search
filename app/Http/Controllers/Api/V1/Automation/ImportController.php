@@ -36,7 +36,7 @@ class ImportController extends Controller
     /**
      * Upload and queue Excel/CSV companies import.
      */
-    public function store(ImportExcelRequest $request): JsonResponse
+    public function store(ImportExcelRequest $request, CompanyImportService $service): JsonResponse
     {
         $this->authorize('create', ImportBatch::class);
 
@@ -44,6 +44,15 @@ class ImportController extends Controller
         $user = $request->user();
 
         $file = $request->file('file');
+        $tempPath = $file->getRealPath();
+
+        $rowCount = $service->countDataRows($tempPath);
+        if ($rowCount > 500) {
+            return response()->json([
+                'message' => "Jumlah baris data ({$rowCount}) melebihi batas maksimal 500 baris per upload.",
+            ], 422);
+        }
+
         $filename = $file->getClientOriginalName();
         $storedPath = $file->store('imports', 'local');
 

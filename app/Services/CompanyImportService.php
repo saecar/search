@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\ImportBatch;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Throwable;
 
@@ -31,6 +32,12 @@ class CompanyImportService
         }
 
         $headers = array_shift($rows);
+        if (count($rows) > 500) {
+            throw ValidationException::withMessages([
+                'file' => 'Jumlah baris data melebihi batas maksimal 500 baris per upload (ditemukan '.count($rows).' baris).',
+            ]);
+        }
+
         $headerMap = $this->normalizeHeaders($headers);
 
         $total = count($rows);
@@ -147,6 +154,10 @@ class CompanyImportService
             }
 
             $headers = array_shift($rows);
+            if (count($rows) > 500) {
+                throw new \RuntimeException('Jumlah data melebihi batas maksimal 500 baris per upload (ditemukan '.count($rows).' baris).');
+            }
+
             $headerMap = $this->normalizeHeaders($headers);
 
             $total = count($rows);
@@ -256,6 +267,46 @@ class CompanyImportService
     }
 
     /**
+     * Count data rows in an uploaded spreadsheet (excluding header).
+     */
+    public function countDataRows(string $filePath): int
+    {
+        $rows = $this->readRows($filePath);
+        if (empty($rows)) {
+            return 0;
+        }
+
+        return max(0, count($rows) - 1);
+    }
+
+    /**
+     * Sanitize cell value: remove control characters and neutralize spreadsheet formula injection.
+     */
+    public function sanitizeCellValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $str = (string) $value;
+
+        // Strip non-printable / ASCII control characters (0-8, 11-12, 14-31, 127)
+        $str = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $str) ?? $str;
+
+        $trimmed = trim($str);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        // Neutralize formula injection (=, +, -, @) by prepending a single quote
+        if (preg_match('/^[=+\-@]/', $trimmed)) {
+            $trimmed = "'".$trimmed;
+        }
+
+        return $trimmed;
+    }
+
+    /**
      * @return array<int, array<int, mixed>>
      */
     protected function readRows(string $filePath): array
@@ -310,7 +361,7 @@ class CompanyImportService
         $mapped = [];
         foreach ($row as $index => $value) {
             $key = $headerMap[$index] ?? 'col_'.$index;
-            $mapped[$key] = $value;
+            $mapped[$key] = $this->sanitizeCellValue($value);
         }
 
         return $mapped;

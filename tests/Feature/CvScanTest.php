@@ -17,7 +17,7 @@ test('pelamar can upload cv and dispatch scan job', function () {
 
     $pelamar = User::factory()->create(['role' => User::ROLE_PELAMAR]);
 
-    $pdf = UploadedFile::fake()->create('curriculum_vitae.pdf', 500, 'application/pdf');
+    $pdf = UploadedFile::fake()->createWithContent('curriculum_vitae.pdf', "%PDF-1.5\nDummy PDF content\n%%EOF");
 
     $response = $this->actingAs($pelamar, 'sanctum')
         ->postJson('/api/v1/cv/scan', [
