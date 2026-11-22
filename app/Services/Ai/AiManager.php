@@ -80,13 +80,13 @@ class AiManager
         return match ($name) {
             'gemini' => new GeminiProvider(
                 apiKey: (string) config('ai.gemini.api_key', ''),
-                model: (string) config('ai.gemini.model', 'gemini-1.5-flash'),
+                model: (string) config('ai.gemini.model'),
                 baseUrl: (string) config('ai.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'),
                 timeout: (int) config('ai.gemini.timeout', 30)
             ),
             'claude' => new ClaudeProvider(
                 apiKey: (string) config('ai.claude.api_key', ''),
-                model: (string) config('ai.claude.model', 'claude-3-5-sonnet-20241022'),
+                model: (string) config('ai.claude.model'),
                 version: (string) config('ai.claude.version', '2023-06-01'),
                 baseUrl: (string) config('ai.claude.base_url', 'https://api.anthropic.com/v1'),
                 timeout: (int) config('ai.claude.timeout', 30)

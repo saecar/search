@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Profile;
 use App\Services\Ai\AiManager;
+use App\Services\Ai\AiOutputSanitizer;
 use App\Services\Ai\Contracts\AiProvider;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -24,10 +25,14 @@ class CvScanService
         $profile->update(['cv_scan_status' => 'processing']);
 
         try {
-            /** @var array{nama: string, jurusan: string, skills: array<string>, ringkasan: string, provider: string, model: string} $result */
-            $result = $this->aiManager->execute('cv', function (AiProvider $provider) use ($pdfFullPath) {
+            /** @var array{nama: string, jurusan: string, skills: array<string>, ringkasan: string, provider: string, model: string} $rawResult */
+            $rawResult = $this->aiManager->execute('cv', function (AiProvider $provider) use ($pdfFullPath) {
                 return $provider->scanCv($pdfFullPath);
             });
+
+            // Sanitize AI output before storing
+            $sanitized = AiOutputSanitizer::sanitizeCvScan($rawResult);
+            $result = array_merge($rawResult, $sanitized);
 
             $profile->update([
                 'cv_scan_status' => 'completed',

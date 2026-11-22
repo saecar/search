@@ -21,7 +21,7 @@ Route::prefix('v1')->group(function () {
     // -------------------------------------------------------------------------
     Route::prefix('auth')->group(function () {
         Route::post('register', [AuthController::class, 'register']);
-        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
         Route::post('logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
     });
 
@@ -47,7 +47,7 @@ Route::prefix('v1')->group(function () {
     // CV SCAN & JOB APPLY (Khusus pelamar)
     // -------------------------------------------------------------------------
     Route::middleware(['auth:sanctum', 'role:pelamar'])->group(function () {
-        Route::post('cv/scan', [CvController::class, 'scan']);
+        Route::post('cv/scan', [CvController::class, 'scan'])->middleware('throttle:ai-operations');
         Route::get('cv/status', [CvController::class, 'status']);
         Route::post('job-openings/{id}/apply', [JobApplicationController::class, 'apply']);
     });
@@ -98,7 +98,7 @@ Route::prefix('v1')->group(function () {
 
         // 2. AI Match & Review
         Route::prefix('matches')->group(function () {
-            Route::post('/', [MatchController::class, 'match']);
+            Route::post('/', [MatchController::class, 'match'])->middleware('throttle:ai-operations');
             Route::get('/', [MatchController::class, 'index']);
             Route::post('bulk-select', [MatchController::class, 'bulkSelect']);
             Route::get('{id}', [MatchController::class, 'show']);
@@ -107,7 +107,7 @@ Route::prefix('v1')->group(function () {
 
         // 3. AI Drafts
         Route::prefix('drafts')->group(function () {
-            Route::post('generate', [DraftController::class, 'generate']);
+            Route::post('generate', [DraftController::class, 'generate'])->middleware('throttle:ai-operations');
             Route::get('/', [DraftController::class, 'index']);
             Route::post('bulk-approve', [DraftController::class, 'bulkApprove']);
             Route::get('{id}', [DraftController::class, 'show']);

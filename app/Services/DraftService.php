@@ -7,6 +7,7 @@ use App\Models\CompanyMatch;
 use App\Models\OutreachMessage;
 use App\Models\User;
 use App\Services\Ai\AiManager;
+use App\Services\Ai\AiOutputSanitizer;
 use App\Services\Ai\Contracts\AiProvider;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
@@ -76,10 +77,13 @@ class DraftService
                 'deskripsi' => (string) ($company->deskripsi ?? ''),
             ];
 
-            /** @var array{subjek: string, isi: string, provider: string, model: string} $draft */
-            $draft = $this->aiManager->execute('draft', function (AiProvider $provider) use ($profileData, $companyData) {
+            /** @var array{subjek: string, isi: string, provider: string, model: string} $rawDraft */
+            $rawDraft = $this->aiManager->execute('draft', function (AiProvider $provider) use ($profileData, $companyData) {
                 return $provider->generateDraft($profileData, $companyData);
             });
+
+            // Sanitize draft output to prevent CRLF injection in subject and unwanted markup
+            $draft = AiOutputSanitizer::sanitizeDraft($rawDraft);
 
             // Atomic insertion with race-condition guard against duplicate SQLSTATE 23505
             try {
@@ -89,8 +93,8 @@ class DraftService
                     'subject' => $draft['subjek'],
                     'body' => $draft['isi'],
                     'status' => OutreachMessage::STATUS_DRAFT,
-                    'ai_provider' => $draft['provider'] ?? 'gemini',
-                    'ai_model' => $draft['model'] ?? 'gemini-1.5-flash',
+                    'ai_provider' => $draft['provider'] ?: 'gemini',
+                    'ai_model' => $draft['model'] ?: config('ai.gemini.model'),
                 ]);
 
                 $createdMessages->push($message);

@@ -19,6 +19,8 @@ class MatchController extends Controller
      */
     public function match(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', CompanyMatch::class);
+
         /** @var User $user */
         $user = $request->user();
 
@@ -42,6 +44,8 @@ class MatchController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', CompanyMatch::class);
+
         /** @var User $user */
         $user = $request->user();
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
@@ -78,6 +82,8 @@ class MatchController extends Controller
             ->with('company')
             ->findOrFail($id);
 
+        $this->authorize('view', $match);
+
         return CompanyMatchResource::make($match);
     }
 
@@ -93,6 +99,8 @@ class MatchController extends Controller
             ->with('company')
             ->findOrFail($id);
 
+        $this->authorize('update', $match);
+
         $match->update($request->validated());
 
         return CompanyMatchResource::make($match->fresh(['company']));
@@ -103,6 +111,8 @@ class MatchController extends Controller
      */
     public function bulkSelect(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', CompanyMatch::class);
+
         /** @var User $user */
         $user = $request->user();
 

@@ -5,9 +5,12 @@ namespace App\Providers;
 use App\Services\Ai\AiManager;
 use App\Services\Ai\Contracts\AiProvider;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -36,6 +39,14 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('viewApiDocs', function ($user = null) {
             return in_array(app()->environment(), ['local', 'testing', 'staging']);
+        });
+
+        RateLimiter::for('login', function (Request $request) {
+            return Limit::perMinute(5)->by($request->input('email').'|'.$request->ip());
+        });
+
+        RateLimiter::for('ai-operations', function (Request $request) {
+            return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip());
         });
     }
 

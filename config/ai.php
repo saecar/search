@@ -39,7 +39,7 @@ return [
     */
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY', ''),
-        'model' => env('GEMINI_MODEL', 'gemini-1.5-flash'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
         'timeout' => (int) env('GEMINI_TIMEOUT', 30),
     ],
@@ -51,7 +51,7 @@ return [
     */
     'claude' => [
         'api_key' => env('ANTHROPIC_API_KEY', ''),
-        'model' => env('ANTHROPIC_MODEL', 'claude-3-5-sonnet-20241022'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-3-7-sonnet-20250219'),
         'version' => env('ANTHROPIC_VERSION', '2023-06-01'),
         'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com/v1'),
         'timeout' => (int) env('ANTHROPIC_TIMEOUT', 30),

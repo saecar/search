@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\CompanyMatch;
 use App\Models\User;
 use App\Services\Ai\AiManager;
+use App\Services\Ai\AiOutputSanitizer;
 use App\Services\Ai\Contracts\AiProvider;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -61,13 +62,16 @@ class CompanyMatchService
                 'deskripsi' => $c->deskripsi ?? '',
             ])->values()->all();
 
-            /** @var array<int, array{id: int, skor: int, label: string, alasan: string, provider: string, model: string}> $results */
-            $results = $this->aiManager->execute('match', function (AiProvider $provider) use ($profileData, $companiesPayload) {
+            /** @var array<int, array{id: int, skor: int, label: string, alasan: string, provider: string, model: string}> $rawResults */
+            $rawResults = $this->aiManager->execute('match', function (AiProvider $provider) use ($profileData, $companiesPayload) {
                 return $provider->matchCompanies($profileData, $companiesPayload);
             });
 
-            foreach ($results as $result) {
-                $skor = max(0, min(100, (int) ($result['skor'] ?? 0)));
+            // Sanitize all AI outputs before storing
+            $sanitizedResults = AiOutputSanitizer::sanitizeCompanyMatches($rawResults);
+
+            foreach ($sanitizedResults as $result) {
+                $skor = $result['skor'];
                 // Thresholds: >= 70 cocok, 40-69 ragu, < 40 tidak cocok
                 $label = $skor >= 70 ? CompanyMatch::LABEL_COCOK : ($skor >= 40 ? CompanyMatch::LABEL_RAGU : CompanyMatch::LABEL_TIDAK_COCOK);
 
@@ -77,9 +81,9 @@ class CompanyMatchService
                 ], [
                     'skor' => $skor,
                     'label' => $label,
-                    'alasan' => (string) ($result['alasan'] ?? ''),
-                    'ai_provider' => $result['provider'] ?? 'gemini',
-                    'ai_model' => $result['model'] ?? 'gemini-1.5-flash',
+                    'alasan' => $result['alasan'],
+                    'ai_provider' => $result['provider'] ?: 'gemini',
+                    'ai_model' => $result['model'] ?: config('ai.gemini.model'),
                 ]);
 
                 $matchedRecords->push($match);

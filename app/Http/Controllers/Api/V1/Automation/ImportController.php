@@ -20,6 +20,8 @@ class ImportController extends Controller
      */
     public function preview(ImportExcelRequest $request, CompanyImportService $service): JsonResponse
     {
+        $this->authorize('create', ImportBatch::class);
+
         $file = $request->file('file');
         $tempPath = $file->getRealPath();
 
@@ -36,6 +38,8 @@ class ImportController extends Controller
      */
     public function store(ImportExcelRequest $request): JsonResponse
     {
+        $this->authorize('create', ImportBatch::class);
+
         /** @var User $user */
         $user = $request->user();
 
@@ -62,6 +66,8 @@ class ImportController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', ImportBatch::class);
+
         /** @var User $user */
         $user = $request->user();
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
@@ -82,6 +88,8 @@ class ImportController extends Controller
         $user = $request->user();
 
         $batch = ImportBatch::where('user_id', $user->id)->findOrFail($id);
+
+        $this->authorize('view', $batch);
 
         return ImportBatchResource::make($batch);
     }

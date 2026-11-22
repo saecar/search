@@ -77,7 +77,7 @@ test('generate draft job strictly enforces global 1 pt = 1 pesan rule', function
 
     // Mock AI draft response
     Http::fake([
-        '*models/gemini-1.5-flash:generateContent*' => Http::response([
+        '*generativelanguage.googleapis.com*' => Http::response([
             'candidates' => [
                 [
                     'content' => [

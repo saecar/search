@@ -55,7 +55,7 @@ test('match companies job evaluates companies using ai and saves results per use
 
     // Mock Gemini API
     Http::fake([
-        '*models/gemini-1.5-flash:generateContent*' => Http::response([
+        '*generativelanguage.googleapis.com*' => Http::response([
             'candidates' => [
                 [
                     'content' => [

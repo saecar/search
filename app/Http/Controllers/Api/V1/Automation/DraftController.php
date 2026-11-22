@@ -19,6 +19,8 @@ class DraftController extends Controller
      */
     public function generate(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', OutreachMessage::class);
+
         /** @var User $user */
         $user = $request->user();
 
@@ -42,6 +44,8 @@ class DraftController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $this->authorize('viewAny', OutreachMessage::class);
+
         /** @var User $user */
         $user = $request->user();
         $perPage = min(max($request->integer('per_page', 15), 1), 100);
@@ -69,6 +73,8 @@ class DraftController extends Controller
             ->with('company')
             ->findOrFail($id);
 
+        $this->authorize('view', $draft);
+
         return OutreachMessageResource::make($draft);
     }
 
@@ -83,6 +89,8 @@ class DraftController extends Controller
         $draft = OutreachMessage::where('user_id', $user->id)
             ->with('company')
             ->findOrFail($id);
+
+        $this->authorize('update', $draft);
 
         if ($draft->status === OutreachMessage::STATUS_SENT) {
             return response()->json([
@@ -110,6 +118,8 @@ class DraftController extends Controller
             ->with('company')
             ->findOrFail($id);
 
+        $this->authorize('approve', $draft);
+
         if ($draft->status === OutreachMessage::STATUS_SENT) {
             return response()->json([
                 'message' => 'Pesan sudah berstatus terkirim.',
@@ -132,6 +142,8 @@ class DraftController extends Controller
      */
     public function bulkApprove(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', OutreachMessage::class);
+
         /** @var User $user */
         $user = $request->user();
 
