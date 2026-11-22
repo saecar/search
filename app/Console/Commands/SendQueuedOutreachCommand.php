@@ -49,20 +49,30 @@ class SendQueuedOutreachCommand extends Command
 
         foreach ($users as $user) {
             $todayStart = Carbon::now($timezone)->startOfDay();
-            $sentToday = OutreachMessage::where('user_id', $user->id)
-                ->where('status', OutreachMessage::STATUS_SENT)
-                ->where('sent_at', '>=', $todayStart)
+
+            // Count sending + sent + queued messages already dispatched today in APP_TIMEZONE
+            $usedToday = OutreachMessage::where('user_id', $user->id)
+                ->where(function ($q) use ($todayStart) {
+                    $q->whereIn('status', [OutreachMessage::STATUS_SENT, OutreachMessage::STATUS_SENDING])
+                        ->where('updated_at', '>=', $todayStart)
+                        ->orWhere(function ($sq) use ($todayStart) {
+                            $sq->where('status', OutreachMessage::STATUS_QUEUED)
+                                ->where('dispatched_at', '>=', $todayStart);
+                        });
+                })
                 ->count();
 
-            $remainingQuota = max(0, $dailyLimit - $sentToday);
+            $remainingQuota = max(0, $dailyLimit - $usedToday);
             if ($remainingQuota <= 0) {
-                $this->info("User {$user->email} telah mencapai kuota harian ({$sentToday}/{$dailyLimit}).");
+                $this->info("User {$user->email} telah mencapai kuota harian ({$usedToday}/{$dailyLimit}).");
 
                 continue;
             }
 
+            // Only pick messages that have not yet been dispatched
             $queuedMessages = OutreachMessage::where('user_id', $user->id)
                 ->where('status', OutreachMessage::STATUS_QUEUED)
+                ->whereNull('dispatched_at')
                 ->orderBy('queued_at')
                 ->limit($remainingQuota)
                 ->get();
@@ -72,6 +82,9 @@ class SendQueuedOutreachCommand extends Command
             foreach ($queuedMessages as $message) {
                 $randomDelay = rand($minDelay, $maxDelay);
                 $cumulativeDelay += $randomDelay;
+
+                // Atomically mark dispatched_at to prevent re-dispatch on repeated command execution
+                $message->update(['dispatched_at' => now()]);
 
                 SendOutreachJob::dispatch($message->id)->delay(now()->addSeconds($cumulativeDelay));
                 $totalDispatched++;

@@ -17,11 +17,14 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Config::set('automation.whitelist', ['whitelist1@example.com', 'whitelist2@example.com']);
+    Config::set('automation.mode', 'live');
+    app()->detectEnvironment(fn () => 'production');
     GmailService::fake();
 });
 
 afterEach(function () {
     GmailService::stopFaking();
+    app()->detectEnvironment(fn () => 'testing');
 });
 
 test('user can get google oauth redirect url and check status', function () {

@@ -46,4 +46,22 @@ return [
     |
     */
     'max_attempts' => (int) env('AUTOMATION_MAX_ATTEMPTS', 3),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Outreach Sending Mode
+    |--------------------------------------------------------------------------
+    |
+    | Supported: "dry_run", "allowlist", "live" (default: "dry_run")
+    | - dry_run: Logs the outgoing message, does NOT contact external API.
+    | - allowlist: Only sends to emails listed in OUTREACH_ALLOWED_RECIPIENTS.
+    | - live: Only active if APP_ENV=production and explicitly set.
+    |
+    */
+    'mode' => env('OUTREACH_MODE', 'dry_run'),
+
+    'allowed_recipients' => array_values(array_filter(array_map(
+        fn (string $email) => strtolower(trim($email)),
+        explode(',', env('OUTREACH_ALLOWED_RECIPIENTS', ''))
+    ))),
 ];

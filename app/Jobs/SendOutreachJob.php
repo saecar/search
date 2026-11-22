@@ -6,20 +6,27 @@ use App\Models\OutreachMessage;
 use App\Models\SendLog;
 use App\Services\GmailService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
-class SendOutreachJob implements ShouldQueue
+class SendOutreachJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    /**
+     * Tries is set to 1 so worker tries do not conflict with application-level retry logic.
+     */
+    public int $tries = 1;
+
+    public int $uniqueFor = 600;
 
     /**
      * @var array<int, int>
@@ -30,18 +37,35 @@ class SendOutreachJob implements ShouldQueue
         public int $outreachMessageId
     ) {}
 
+    public function uniqueId(): string
+    {
+        return (string) $this->outreachMessageId;
+    }
+
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping((string) $this->outreachMessageId))->dontRelease()];
+    }
+
     public function handle(GmailService $gmailService): void
     {
-        /** @var OutreachMessage $message */
-        $message = OutreachMessage::with(['company', 'user.googleToken', 'user.profile'])
-            ->findOrFail($this->outreachMessageId);
+        // 1. Atomic claim: UPDATE ... WHERE status='queued'
+        $affected = OutreachMessage::where('id', $this->outreachMessageId)
+            ->where('status', OutreachMessage::STATUS_QUEUED)
+            ->update([
+                'status' => OutreachMessage::STATUS_SENDING,
+                'updated_at' => now(),
+            ]);
 
-        // Status 'sent' is strictly read-only
-        if ($message->status === OutreachMessage::STATUS_SENT) {
-            Log::info("Outreach message #{$message->id} is already sent. Skipping.");
+        if ($affected === 0) {
+            Log::info("Outreach message #{$this->outreachMessageId} could not be atomically claimed from 'queued'. Skipping.");
 
             return;
         }
+
+        /** @var OutreachMessage $message */
+        $message = OutreachMessage::with(['company', 'user.googleToken', 'user.profile'])
+            ->findOrFail($this->outreachMessageId);
 
         $user = $message->user;
         $company = $message->company;
@@ -65,7 +89,7 @@ class SendOutreachJob implements ShouldQueue
             return;
         }
 
-        // Daily quota check per account in APP_TIMEZONE
+        // Daily quota check per account in APP_TIMEZONE (counting sent today)
         $timezone = (string) config('app.timezone', 'UTC');
         $todayStart = Carbon::now($timezone)->startOfDay();
         $dailyLimit = (int) config('automation.daily_limit', 25);
@@ -76,7 +100,8 @@ class SendOutreachJob implements ShouldQueue
             ->count();
 
         if ($sentToday >= $dailyLimit) {
-            Log::warning("User #{$user->id} has reached daily outreach quota ({$sentToday}/{$dailyLimit}) in timezone {$timezone}. Message #{$message->id} kept queued.");
+            Log::warning("User #{$user->id} reached daily quota ({$sentToday}/{$dailyLimit}). Reverting message #{$message->id} to queued.");
+            $message->update(['status' => OutreachMessage::STATUS_QUEUED]);
 
             return;
         }
@@ -94,6 +119,71 @@ class SendOutreachJob implements ShouldQueue
             }
         }
 
+        // 2. Outreach Mode evaluation (dry_run | allowlist | live)
+        $mode = (string) config('automation.mode', 'dry_run');
+        $targetEmail = strtolower(trim((string) $company->email));
+
+        if ($mode === 'dry_run') {
+            Log::info("[DRY RUN] Outreach #{$message->id} to {$targetEmail} simulated. No real email sent.");
+
+            $message->update([
+                'status' => OutreachMessage::STATUS_SENT,
+                'sent_at' => now(),
+                'error' => null,
+            ]);
+
+            SendLog::create([
+                'outreach_message_id' => $message->id,
+                'attempt' => $attempt,
+                'result' => 'dry_run',
+                'error' => null,
+            ]);
+
+            return;
+        }
+
+        if ($mode === 'allowlist') {
+            $allowlist = (array) config('automation.allowed_recipients', []);
+            if (! in_array($targetEmail, $allowlist, true)) {
+                Log::info("[ALLOWLIST] Recipient {$targetEmail} is not in OUTREACH_ALLOWED_RECIPIENTS. Skipping dispatch.");
+
+                $message->update([
+                    'status' => OutreachMessage::STATUS_SENT,
+                    'sent_at' => now(),
+                    'error' => 'Skipped: recipient not in allowlist',
+                ]);
+
+                SendLog::create([
+                    'outreach_message_id' => $message->id,
+                    'attempt' => $attempt,
+                    'result' => 'allowlist_skipped',
+                    'error' => null,
+                ]);
+
+                return;
+            }
+        }
+
+        if ($mode === 'live' && ! app()->isProduction()) {
+            Log::warning('[SAFETY GUARD] OUTREACH_MODE=live was set in non-production environment. Downgrading to dry_run.');
+
+            $message->update([
+                'status' => OutreachMessage::STATUS_SENT,
+                'sent_at' => now(),
+                'error' => null,
+            ]);
+
+            SendLog::create([
+                'outreach_message_id' => $message->id,
+                'attempt' => $attempt,
+                'result' => 'dry_run_safety_fallback',
+                'error' => null,
+            ]);
+
+            return;
+        }
+
+        // 3. Live transmission with Gmail API
         try {
             $gmailService->sendOutreach(
                 token: $token,
@@ -103,7 +193,6 @@ class SendOutreachJob implements ShouldQueue
                 cvAttachmentPath: $fullCvPath
             );
 
-            // Status "sent" is ONLY set AFTER Gmail API succeeds
             $message->update([
                 'status' => OutreachMessage::STATUS_SENT,
                 'sent_at' => now(),
@@ -119,9 +208,35 @@ class SendOutreachJob implements ShouldQueue
 
             Log::info("Outreach #{$message->id} sent to {$company->email} successfully.");
         } catch (Throwable $e) {
-            $maxAttempts = (int) config('automation.max_attempts', 3);
             $errorMsg = $e->getMessage();
+            $maxAttempts = (int) config('automation.max_attempts', 3);
 
+            // Ambiguous failure / timeout check
+            $isAmbiguous = str_contains(strtolower($errorMsg), 'timeout')
+                || str_contains(strtolower($errorMsg), 'timed out')
+                || str_contains(strtolower($errorMsg), 'curl error 28')
+                || str_contains(strtolower($errorMsg), 'ambiguous');
+
+            if ($isAmbiguous) {
+                // Timeout after request sent: DO NOT retry automatically, set needs_review
+                Log::warning("Ambiguous timeout on Outreach #{$message->id}. Setting status to needs_review.");
+
+                $message->update([
+                    'status' => OutreachMessage::STATUS_NEEDS_REVIEW,
+                    'error' => "Memerlukan review manual (respons ambigu / timeout): {$errorMsg}",
+                ]);
+
+                SendLog::create([
+                    'outreach_message_id' => $message->id,
+                    'attempt' => $attempt,
+                    'result' => 'needs_review',
+                    'error' => $errorMsg,
+                ]);
+
+                return;
+            }
+
+            // Guaranteed-not-sent failure (e.g. 429, 5xx, or pre-send auth failure)
             SendLog::create([
                 'outreach_message_id' => $message->id,
                 'attempt' => $attempt,
@@ -130,18 +245,19 @@ class SendOutreachJob implements ShouldQueue
             ]);
 
             if ($attempt >= $maxAttempts) {
-                // Permanently failed on this record (do not create new record)
                 $message->update([
                     'status' => OutreachMessage::STATUS_FAILED,
                     'error' => "Gagal setelah {$attempt} percobaan: {$errorMsg}",
                 ]);
             } else {
+                // Revert to queued so it can be retried cleanly
                 $message->update([
+                    'status' => OutreachMessage::STATUS_QUEUED,
                     'error' => "Percobaan ke-{$attempt} gagal: {$errorMsg}",
                 ]);
 
-                // Rethrow to trigger queue retry with backoff
-                throw $e;
+                $delaySeconds = $this->backoff[$attempt - 1] ?? 180;
+                self::dispatch($message->id)->delay(now()->addSeconds($delaySeconds));
             }
         }
     }

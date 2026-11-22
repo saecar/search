@@ -32,9 +32,13 @@ class OutreachMessage extends Model
 
     public const STATUS_QUEUED = 'queued';
 
+    public const STATUS_SENDING = 'sending';
+
     public const STATUS_SENT = 'sent';
 
     public const STATUS_FAILED = 'failed';
+
+    public const STATUS_NEEDS_REVIEW = 'needs_review';
 
     protected $fillable = [
         'company_id',
@@ -44,6 +48,7 @@ class OutreachMessage extends Model
         'status',
         'attempts',
         'queued_at',
+        'dispatched_at',
         'sent_at',
         'error',
         'ai_provider',
@@ -55,6 +60,7 @@ class OutreachMessage extends Model
         return [
             'attempts' => 'integer',
             'queued_at' => 'datetime',
+            'dispatched_at' => 'datetime',
             'sent_at' => 'datetime',
         ];
     }

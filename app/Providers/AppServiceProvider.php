@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -54,6 +55,8 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute($rpm);
         });
+
+        Log::info('Outreach sending mode initialized: ['.config('automation.mode', 'dry_run').']');
     }
 
     /**

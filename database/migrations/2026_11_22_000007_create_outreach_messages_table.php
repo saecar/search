@@ -21,6 +21,7 @@ return new class extends Migration
             $table->string('status', 20)->default('draft');
             $table->integer('attempts')->default(0);
             $table->timestampTz('queued_at')->nullable();
+            $table->timestampTz('dispatched_at')->nullable();
             $table->timestampTz('sent_at')->nullable();
             $table->text('error')->nullable();
             $table->string('ai_provider')->nullable();
@@ -30,7 +31,7 @@ return new class extends Migration
             $table->index(['user_id', 'status', 'sent_at']);
         });
 
-        DB::statement("ALTER TABLE outreach_messages ADD CONSTRAINT outreach_messages_status_check CHECK (status IN ('draft', 'queued', 'sent', 'failed'));");
+        DB::statement("ALTER TABLE outreach_messages ADD CONSTRAINT outreach_messages_status_check CHECK (status IN ('draft', 'queued', 'sending', 'sent', 'failed', 'needs_review'));");
     }
 
     /**
