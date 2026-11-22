@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\V1\AdminCompanyController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Automation\DraftController;
+use App\Http\Controllers\Api\V1\Automation\GoogleAuthController;
 use App\Http\Controllers\Api\V1\Automation\ImportController;
 use App\Http\Controllers\Api\V1\Automation\MatchController;
+use App\Http\Controllers\Api\V1\Automation\QueueStatusController;
 use App\Http\Controllers\Api\V1\CompanyController;
 use App\Http\Controllers\Api\V1\CompanyPortalController;
 use App\Http\Controllers\Api\V1\CvController;
@@ -71,6 +73,11 @@ Route::prefix('v1')->group(function () {
     });
 
     // -------------------------------------------------------------------------
+    // GOOGLE OAUTH CALLBACK (Publik / Browser redirect)
+    // -------------------------------------------------------------------------
+    Route::get('automation/google/callback', [GoogleAuthController::class, 'callback']);
+
+    // -------------------------------------------------------------------------
     // AUTOMATION AREA (Khusus akun whitelist)
     // -------------------------------------------------------------------------
     Route::middleware(['auth:sanctum', 'whitelist'])->prefix('automation')->group(function () {
@@ -107,5 +114,16 @@ Route::prefix('v1')->group(function () {
             Route::put('{id}', [DraftController::class, 'update']);
             Route::post('{id}/approve', [DraftController::class, 'approve']);
         });
+
+        // 4. Google OAuth (Authenticated actions)
+        Route::prefix('google')->group(function () {
+            Route::get('redirect', [GoogleAuthController::class, 'redirect']);
+            Route::get('status', [GoogleAuthController::class, 'status']);
+            Route::delete('disconnect', [GoogleAuthController::class, 'disconnect']);
+        });
+
+        // 5. Queue Status & Manual Dispatch
+        Route::get('queue-status', [QueueStatusController::class, 'index']);
+        Route::post('queue/send-now', [QueueStatusController::class, 'sendNow']);
     });
 });
