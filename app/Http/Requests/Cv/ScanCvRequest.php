@@ -17,8 +17,10 @@ class ScanCvRequest extends FormRequest
      */
     public function rules(): array
     {
+        $maxKb = (int) config('ai.max_pdf_size_kb', 5120);
+
         return [
-            'cv' => ['required', 'file', 'mimes:pdf', 'max:5120'], // Max 5MB PDF
+            'cv' => ['required', 'file', 'mimes:pdf', "max:{$maxKb}"],
         ];
     }
 

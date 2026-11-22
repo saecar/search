@@ -27,6 +27,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | AI Usage Limits & Circuit Breaker
+    |--------------------------------------------------------------------------
+    */
+    'cv_daily_limit_per_user' => (int) env('AI_CV_DAILY_LIMIT', 5),
+    'global_daily_limit' => (int) env('AI_GLOBAL_DAILY_LIMIT', 1000),
+    'circuit_breaker_threshold' => (int) env('AI_CIRCUIT_BREAKER_FAILURES', 5),
+    'max_pdf_size_kb' => (int) env('AI_MAX_PDF_SIZE_KB', 5120),
+
+    /*
+    |--------------------------------------------------------------------------
     | Per-Task AI Provider Overrides
     |--------------------------------------------------------------------------
     */

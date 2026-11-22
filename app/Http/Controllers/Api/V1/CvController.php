@@ -7,6 +7,7 @@ use App\Http\Requests\Cv\ScanCvRequest;
 use App\Jobs\ScanCvJob;
 use App\Models\Profile;
 use App\Models\User;
+use App\Services\Ai\AiCircuitBreakerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,10 +16,13 @@ class CvController extends Controller
     /**
      * Upload CV (PDF) and dispatch AI extraction job.
      */
-    public function scan(ScanCvRequest $request): JsonResponse
+    public function scan(ScanCvRequest $request, AiCircuitBreakerService $circuitBreaker): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
+
+        // 1. Quota check per user for CV scan
+        $circuitBreaker->ensureUserCanScanCv($user->id);
 
         $file = $request->file('cv');
         $path = $file->store('cv', 'local');

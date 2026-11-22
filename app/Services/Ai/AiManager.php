@@ -15,6 +15,12 @@ class AiManager
      */
     protected array $providers = [];
 
+    public function __construct(
+        protected ?AiCircuitBreakerService $circuitBreaker = null
+    ) {
+        $this->circuitBreaker ??= app(AiCircuitBreakerService::class);
+    }
+
     /**
      * Build or retrieve an AI provider instance by name and optional model.
      */
@@ -51,6 +57,8 @@ class AiManager
      */
     public function execute(string $task, callable $operation): mixed
     {
+        $this->circuitBreaker->ensureCanExecute();
+
         $primary = $this->forTask($task);
         $fallbackModel = (string) config('ai.gemini.fallback_model', 'gemini-3.1-flash-lite');
 
@@ -63,6 +71,7 @@ class AiManager
 
             throw $pe;
         } catch (Throwable $e1) {
+            $this->circuitBreaker->recordFailure();
             Log::warning("AI Primary Provider ({$primary->getName()} / {$primary->getModel()}) transient error on task [{$task}]: {$e1->getMessage()}. Retrying once...");
 
             try {

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Profile;
+use App\Services\Ai\AiCircuitBreakerService;
 use App\Services\Ai\AiManager;
 use App\Services\Ai\AiOutputSanitizer;
 use App\Services\Ai\Contracts\AiProvider;
@@ -12,7 +13,8 @@ use Throwable;
 class CvScanService
 {
     public function __construct(
-        protected AiManager $aiManager
+        protected AiManager $aiManager,
+        protected AiCircuitBreakerService $circuitBreaker
     ) {}
 
     /**
@@ -48,6 +50,15 @@ class CvScanService
             if (! empty($result['nama']) && empty($profile->user->name)) {
                 $profile->user->update(['name' => $result['nama']]);
             }
+
+            // Record token usage per user
+            $this->circuitBreaker->recordSuccess(
+                userId: $profile->user_id,
+                task: 'cv',
+                provider: $result['provider'] ?? 'gemini',
+                model: $result['model'] ?? (string) config('ai.gemini.model'),
+                totalTokens: (int) ($result['tokens'] ?? 150)
+            );
 
             Log::info("CV scan completed for profile #{$profile->id}", [
                 'provider' => $result['provider'] ?? null,
