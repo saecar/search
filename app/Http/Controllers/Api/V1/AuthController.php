@@ -26,8 +26,9 @@ class AuthController extends Controller
                 'name' => $validated['name'],
                 'email' => strtolower(trim($validated['email'])),
                 'password' => $validated['password'],
-                'role' => $validated['role'],
             ]);
+            $user->role = $validated['role'];
+            $user->save();
 
             if ($user->isPelamar()) {
                 Profile::create([

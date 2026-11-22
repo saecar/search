@@ -20,7 +20,7 @@ Route::prefix('v1')->group(function () {
     // AUTHENTICATION
     // -------------------------------------------------------------------------
     Route::prefix('auth')->group(function () {
-        Route::post('register', [AuthController::class, 'register']);
+        Route::post('register', [AuthController::class, 'register'])->middleware('throttle:register');
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
         Route::post('logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
     });
@@ -90,9 +90,9 @@ Route::prefix('v1')->group(function () {
 
         // 1. Imports (Excel/CSV)
         Route::prefix('imports')->group(function () {
-            Route::post('preview', [ImportController::class, 'preview']);
+            Route::post('preview', [ImportController::class, 'preview'])->middleware('throttle:import-upload');
             Route::get('/', [ImportController::class, 'index']);
-            Route::post('/', [ImportController::class, 'store']);
+            Route::post('/', [ImportController::class, 'store'])->middleware('throttle:import-upload');
             Route::get('{id}', [ImportController::class, 'show']);
         });
 
