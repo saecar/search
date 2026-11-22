@@ -8,6 +8,7 @@ use Google\Service\Gmail as GoogleGmail;
 use Google\Service\Gmail\Message as GmailMessage;
 use Google\Service\Oauth2;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class GmailService
@@ -105,6 +106,30 @@ class GmailService
     }
 
     /**
+     * Revoke OAuth token via Google API.
+     */
+    public function revokeToken(GoogleToken $token): bool
+    {
+        if (self::$fakeSender !== null || app()->environment('testing', 'local')) {
+            Log::info("Mock revoking Google token for user: {$token->user_id}");
+
+            return true;
+        }
+
+        try {
+            $client = $this->createGoogleClient();
+            $tokenToRevoke = $token->refresh_token ?: $token->access_token;
+            if ($tokenToRevoke) {
+                return (bool) $client->revokeToken($tokenToRevoke);
+            }
+        } catch (\Throwable $e) {
+            Log::warning("Gagal me-revoke Google token di Google API: {$e->getMessage()}");
+        }
+
+        return false;
+    }
+
+    /**
      * Send email via Gmail API with optional CV PDF attachment.
      *
      * @return array{message_id: string, thread_id: string}
@@ -153,7 +178,8 @@ class GmailService
 
         $gmail = new GoogleGmail($client);
 
-        $rawMessage = $this->buildMimeMessage($toEmail, $subject, $body, $cvAttachmentPath);
+        $fromEmail = $token->google_email ?: $token->email;
+        $rawMessage = $this->buildMimeMessage($toEmail, $subject, $body, $cvAttachmentPath, $fromEmail);
 
         // RFC 2822 message base64url encoded
         $encodedMessage = strtr(base64_encode($rawMessage), ['+' => '-', '/' => '_']);
@@ -186,11 +212,15 @@ class GmailService
         string $toEmail,
         string $subject,
         string $body,
-        ?string $cvAttachmentPath = null
+        ?string $cvAttachmentPath = null,
+        ?string $fromEmail = null
     ): string {
         $boundary = 'boundary_'.md5(uniqid((string) time(), true));
 
         $headers = [];
+        if (! empty($fromEmail)) {
+            $headers[] = "From: {$fromEmail}";
+        }
         $headers[] = "To: {$toEmail}";
         $headers[] = 'Subject: =?UTF-8?B?'.base64_encode($subject).'?=';
         $headers[] = 'MIME-Version: 1.0';

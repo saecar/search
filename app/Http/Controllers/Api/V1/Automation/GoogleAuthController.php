@@ -9,6 +9,7 @@ use App\Services\GmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class GoogleAuthController extends Controller
 {
@@ -20,10 +21,18 @@ class GoogleAuthController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        // Pass user ID as state parameter for correlation if needed
+        $nonce = bin2hex(random_bytes(16));
+        $time = time();
+        $signature = hash_hmac('sha256', "{$user->id}|{$nonce}|{$time}", (string) config('app.key'));
+
+        // Store nonce in cache with 10-minute TTL
+        Cache::put("oauth_state:{$nonce}", $user->id, now()->addMinutes(10));
+
         $state = base64_encode(json_encode([
             'user_id' => $user->id,
-            'time' => time(),
+            'nonce' => $nonce,
+            'time' => $time,
+            'sig' => $signature,
         ]));
 
         $url = $service->getAuthUrl($state);
@@ -40,6 +49,7 @@ class GoogleAuthController extends Controller
     {
         $code = (string) $request->input('code');
         $error = $request->input('error');
+        $rawState = (string) $request->input('state');
 
         if ($error || empty($code)) {
             return response()->json([
@@ -47,13 +57,57 @@ class GoogleAuthController extends Controller
             ], 400);
         }
 
-        // Identify user either from authenticated session or state parameter
+        if (empty($rawState)) {
+            return response()->json([
+                'message' => 'State parameter tidak ditemukan.',
+            ], 400);
+        }
+
+        $decodedState = json_decode(base64_decode($rawState), true);
+        if (
+            ! is_array($decodedState)
+            || empty($decodedState['user_id'])
+            || empty($decodedState['nonce'])
+            || empty($decodedState['time'])
+            || empty($decodedState['sig'])
+        ) {
+            return response()->json([
+                'message' => 'State parameter tidak valid atau format salah.',
+            ], 400);
+        }
+
+        $stateUserId = (int) $decodedState['user_id'];
+        $nonce = (string) $decodedState['nonce'];
+        $timestamp = (int) $decodedState['time'];
+        $receivedSig = (string) $decodedState['sig'];
+
+        // Verify HMAC signature
+        $expectedSig = hash_hmac('sha256', "{$stateUserId}|{$nonce}|{$timestamp}", (string) config('app.key'));
+        if (! hash_equals($expectedSig, $receivedSig)) {
+            return response()->json([
+                'message' => 'Tanda tangan state OAuth tidak valid (tampered).',
+            ], 400);
+        }
+
+        // Check 10-minute expiry
+        if (abs(time() - $timestamp) > 600) {
+            return response()->json([
+                'message' => 'State OAuth telah kedaluwarsa (>10 menit).',
+            ], 400);
+        }
+
+        // Prevent replay attacks by consuming single-use nonce
+        $cachedUserId = Cache::pull("oauth_state:{$nonce}");
+        if (! $cachedUserId || (int) $cachedUserId !== $stateUserId) {
+            return response()->json([
+                'message' => 'State OAuth sudah pernah digunakan atau tidak ditemukan (replay attack dicegah).',
+            ], 400);
+        }
+
+        // Identify user
         $user = $request->user();
-        if (! $user && $state = $request->input('state')) {
-            $decoded = json_decode(base64_decode($state), true);
-            if (! empty($decoded['user_id'])) {
-                $user = User::find($decoded['user_id']);
-            }
+        if (! $user) {
+            $user = User::find($stateUserId);
         }
 
         if (! $user) {
@@ -61,10 +115,24 @@ class GoogleAuthController extends Controller
         }
 
         $tokenData = $service->handleCallback($code);
+        $googleEmail = strtolower(trim((string) ($tokenData['email'] ?? '')));
+
+        if (! empty($googleEmail)) {
+            $existingOtherUser = GoogleToken::where('google_email', $googleEmail)
+                ->where('user_id', '!=', $user->id)
+                ->exists();
+
+            if ($existingOtherUser) {
+                return response()->json([
+                    'message' => 'Akun Google ini sudah terhubung dengan pengguna lain. 1 akun Google hanya dapat digunakan oleh 1 user.',
+                ], 422);
+            }
+        }
 
         GoogleToken::updateOrCreate([
             'user_id' => $user->id,
         ], [
+            'google_email' => $googleEmail ?: null,
             'access_token' => $tokenData['access_token'],
             'refresh_token' => $tokenData['refresh_token'] ?: null,
             'expires_at' => $tokenData['expires_at'],
@@ -77,7 +145,7 @@ class GoogleAuthController extends Controller
 
         return response()->json([
             'message' => 'Akun Google/Gmail berhasil dihubungkan.',
-            'email' => $tokenData['email'] ?? null,
+            'email' => $googleEmail ?: ($tokenData['email'] ?? null),
             'expires_at' => $tokenData['expires_at']?->toISOString(),
         ]);
     }
@@ -93,6 +161,7 @@ class GoogleAuthController extends Controller
 
         return response()->json([
             'connected' => $token !== null,
+            'google_email' => $token?->google_email,
             'expires_at' => $token?->expires_at?->toISOString(),
             'is_expired' => $token ? $token->isExpired() : null,
         ]);
@@ -101,11 +170,16 @@ class GoogleAuthController extends Controller
     /**
      * Disconnect Google account.
      */
-    public function disconnect(Request $request): JsonResponse
+    public function disconnect(Request $request, GmailService $service): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $user->googleToken()->delete();
+        $token = $user->googleToken;
+
+        if ($token) {
+            $service->revokeToken($token);
+            $token->delete();
+        }
 
         return response()->json([
             'message' => 'Akun Google berhasil diputuskan.',

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $user_id
+ * @property string|null $google_email
  * @property string $access_token
  * @property string|null $refresh_token
  * @property Carbon|null $expires_at
@@ -22,6 +23,7 @@ class GoogleToken extends Model
 
     protected $fillable = [
         'user_id',
+        'google_email',
         'access_token',
         'refresh_token',
         'expires_at',
@@ -39,6 +41,11 @@ class GoogleToken extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function getEmailAttribute(): ?string
+    {
+        return $this->google_email;
     }
 
     public function isExpired(): bool
