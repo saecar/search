@@ -4,6 +4,10 @@ use App\Http\Controllers\Api\V1\AdminCompanyController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CompanyController;
 use App\Http\Controllers\Api\V1\CompanyPortalController;
+use App\Http\Controllers\Api\V1\CvController;
+use App\Http\Controllers\Api\V1\JobApplicationController;
+use App\Http\Controllers\Api\V1\JobOpeningController;
+use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -19,10 +23,29 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->get('me', [AuthController::class, 'me']);
 
     // -------------------------------------------------------------------------
-    // PUBLIC COMPANIES (Verified only)
+    // PUBLIC COMPANIES & JOB OPENINGS (Verified only)
     // -------------------------------------------------------------------------
     Route::get('companies', [CompanyController::class, 'index']);
     Route::get('companies/{id}', [CompanyController::class, 'show']);
+    Route::get('job-openings', [JobOpeningController::class, 'index']);
+
+    // -------------------------------------------------------------------------
+    // PROFILE (Semua user terotentikasi)
+    // -------------------------------------------------------------------------
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('profile', [ProfileController::class, 'show']);
+        Route::put('profile', [ProfileController::class, 'update']);
+        Route::get('job-applications', [JobApplicationController::class, 'index']);
+    });
+
+    // -------------------------------------------------------------------------
+    // CV SCAN & JOB APPLY (Khusus pelamar)
+    // -------------------------------------------------------------------------
+    Route::middleware(['auth:sanctum', 'role:pelamar'])->group(function () {
+        Route::post('cv/scan', [CvController::class, 'scan']);
+        Route::get('cv/status', [CvController::class, 'status']);
+        Route::post('job-openings/{id}/apply', [JobApplicationController::class, 'apply']);
+    });
 
     // -------------------------------------------------------------------------
     // PORTAL PERUSAHAAN (Khusus role perusahaan)

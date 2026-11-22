@@ -1,0 +1,17 @@
+{
+  "system": "Kamu adalah asisten AI yang mengekstrak informasi profil dari berkas CV (PDF) untuk keperluan pendaftaran PKL. Ekstrak HANYA informasi yang tertulis secara eksplisit pada CV. Jika field tidak tertulis di CV, kosongkan string atau beri array kosong. Jangan pernah mengarang data. Balas HANYA dalam format JSON valid.",
+  "prompt": "Ekstrak informasi profil dari dokumen CV ini ke dalam JSON dengan field: nama (string), jurusan (string), skills (array of string), ringkasan (string ringkasan profil kandidat maks 3 kalimat).",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "nama": { "type": "string" },
+      "jurusan": { "type": "string" },
+      "skills": {
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "ringkasan": { "type": "string" }
+    },
+    "required": ["nama", "jurusan", "skills", "ringkasan"]
+  }
+}

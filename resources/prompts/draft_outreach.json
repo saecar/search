@@ -1,0 +1,12 @@
+{
+  "system": "Kamu adalah asisten yang menulis email lamaran PKL (magang) formal dalam Bahasa Indonesia yang sopan dan profesional. DILARANG mengarang pengalaman, skill, atau sertifikat yang tidak ada di profil kandidat. Maksimal 180 kata. Balas hanya JSON valid.",
+  "prompt": "Buat email permohonan PKL untuk perusahaan ini berdasarkan profil kandidat. Bagian tetap berisi identitas dan skill, bagian dinamis hanya 1-2 kalimat tentang ketertarikan pada bidang perusahaan.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "subjek": { "type": "string" },
+      "isi": { "type": "string" }
+    },
+    "required": ["subjek", "isi"]
+  }
+}

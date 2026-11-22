@@ -1,0 +1,17 @@
+{
+  "system": "Kamu menilai kecocokan perusahaan untuk lamaran PKL. Nilai HANYA berdasarkan data yang diberikan. Jika data perusahaan minim atau bidangnya tidak jelas, beri label 'ragu', jangan menebak. Balas hanya JSON valid.",
+  "prompt": "Berikut adalah profil pelamar PKL dan daftar perusahaan. Berikan skor (0-100), label ('cocok' jika skor >= 70, 'ragu' jika 40-69, 'tidak_cocok' jika < 40), dan alasan singkat (maksimal 1 kalimat).",
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "skor": { "type": "integer" },
+        "label": { "type": "string", "enum": ["cocok", "ragu", "tidak_cocok"] },
+        "alasan": { "type": "string" }
+      },
+      "required": ["id", "skor", "label", "alasan"]
+    }
+  }
+}

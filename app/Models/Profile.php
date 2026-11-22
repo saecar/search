@@ -14,6 +14,10 @@ use Illuminate\Support\Carbon;
  * @property array $skills
  * @property string|null $ringkasan
  * @property string|null $cv_path
+ * @property string $cv_scan_status
+ * @property array|null $cv_scan_result
+ * @property string|null $ai_provider
+ * @property string|null $ai_model
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -27,12 +31,17 @@ class Profile extends Model
         'skills',
         'ringkasan',
         'cv_path',
+        'cv_scan_status',
+        'cv_scan_result',
+        'ai_provider',
+        'ai_model',
     ];
 
     protected function casts(): array
     {
         return [
             'skills' => 'array',
+            'cv_scan_result' => 'array',
         ];
     }
 

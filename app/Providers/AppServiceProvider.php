@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Ai\AiManager;
+use App\Services\Ai\Contracts\AiProvider;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +17,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(AiManager::class, function () {
+            return new AiManager;
+        });
+
+        $this->app->bind(AiProvider::class, function ($app) {
+            return $app->make(AiManager::class)->provider();
+        });
     }
 
     /**
