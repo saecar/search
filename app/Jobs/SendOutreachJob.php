@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\OutreachMessage;
 use App\Models\SendLog;
 use App\Services\GmailService;
+use App\Support\LogMasker;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -122,9 +123,10 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
         // 2. Outreach Mode evaluation (dry_run | allowlist | live)
         $mode = (string) config('automation.mode', 'dry_run');
         $targetEmail = strtolower(trim((string) $company->email));
+        $maskedEmail = LogMasker::maskEmail($targetEmail);
 
         if ($mode === 'dry_run') {
-            Log::info("[DRY RUN] Outreach #{$message->id} to {$targetEmail} simulated. No real email sent.");
+            Log::info("[DRY RUN] Outreach #{$message->id} simulated.", ['recipient' => $maskedEmail]);
 
             $message->update([
                 'status' => OutreachMessage::STATUS_SENT,
@@ -145,7 +147,7 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
         if ($mode === 'allowlist') {
             $allowlist = (array) config('automation.allowed_recipients', []);
             if (! in_array($targetEmail, $allowlist, true)) {
-                Log::info("[ALLOWLIST] Recipient {$targetEmail} is not in OUTREACH_ALLOWED_RECIPIENTS. Skipping dispatch.");
+                Log::info('[ALLOWLIST] Recipient is not in OUTREACH_ALLOWED_RECIPIENTS. Skipping dispatch.', ['recipient' => $maskedEmail]);
 
                 $message->update([
                     'status' => OutreachMessage::STATUS_SENT,
@@ -206,7 +208,7 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
                 'error' => null,
             ]);
 
-            Log::info("Outreach #{$message->id} sent to {$company->email} successfully.");
+            Log::info("Outreach #{$message->id} sent successfully.", ['recipient' => $maskedEmail]);
         } catch (Throwable $e) {
             $errorMsg = $e->getMessage();
             $maxAttempts = (int) config('automation.max_attempts', 3);

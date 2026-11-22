@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\GoogleToken;
+use App\Support\LogMasker;
 use Google\Client as GoogleClient;
 use Google\Service\Gmail as GoogleGmail;
 use Google\Service\Gmail\Message as GmailMessage;
@@ -148,7 +149,9 @@ class GmailService
 
         // Hard safety check: prevent real sending in local/testing when using mock credentials
         if (app()->environment('testing', 'local') && ($this->clientId === 'fake-client-id' || empty($this->clientId) || config('mail.default') === 'log')) {
-            Log::info("SAFETY GUARD: Real email sending blocked in local/test environment. Logged mock outreach to {$toEmail}: {$subject}");
+            Log::info('SAFETY GUARD: Real email sending blocked in local/test environment. Mock outreach simulated.', [
+                'recipient' => LogMasker::maskEmail($toEmail),
+            ]);
 
             return [
                 'message_id' => 'mock-local-msg-'.bin2hex(random_bytes(8)),
