@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property string $nama
+ * @property string $email
+ * @property string|null $bidang
+ * @property string|null $deskripsi
+ * @property string|null $alamat
+ * @property string|null $website
+ * @property string $source
+ * @property string $status
+ * @property int|null $owner_user_id
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+class Company extends Model
+{
+    use HasFactory;
+
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_VERIFIED = 'verified';
+
+    public const STATUS_REJECTED = 'rejected';
+
+    public const SOURCE_PORTAL = 'portal';
+
+    public const SOURCE_EXCEL = 'excel';
+
+    protected $fillable = [
+        'nama',
+        'email',
+        'bidang',
+        'deskripsi',
+        'alamat',
+        'website',
+        'source',
+        'status',
+        'owner_user_id',
+    ];
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    public function jobOpenings(): HasMany
+    {
+        return $this->hasMany(JobOpening::class);
+    }
+
+    public function companyMatches(): HasMany
+    {
+        return $this->hasMany(CompanyMatch::class);
+    }
+
+    public function outreachMessage(): HasOne
+    {
+        return $this->hasOne(OutreachMessage::class);
+    }
+
+    public function scopeVerified(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_VERIFIED);
+    }
+}
