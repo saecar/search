@@ -15,7 +15,7 @@ class AiSmokeTestCommand extends Command
      * @var string
      */
     protected $signature = 'ai:smoke 
-                            {--provider=gemini : Target provider to test (default: gemini)} 
+                            {--provider=gemini : Target provider to test: gemini, claude, or all (default: gemini)} 
                             {--list-models : List available Gemini Flash models using the configured API key}
                             {--force : Force execution without interactive confirmation}';
 
@@ -24,7 +24,7 @@ class AiSmokeTestCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Opt-in smoke test that makes ONE real AI API call with dummy data (NO emails sent).';
+    protected $description = 'Opt-in smoke test that makes ONE real AI API call with dummy data per provider (NO emails sent).';
 
     /**
      * Execute the console command.
@@ -37,11 +37,11 @@ class AiSmokeTestCommand extends Command
         $this->warn(' Pengujian ini HANYA menguji response AI dan TIDAK MENGIRIM EMAIL.');
         $this->warn('================================================================');
 
-        $apiKey = (string) config('ai.gemini.api_key');
+        $geminiApiKey = (string) config('ai.gemini.api_key');
 
         // Feature: --list-models option
         if ($this->option('list-models')) {
-            if (empty($apiKey)) {
+            if (empty($geminiApiKey)) {
                 $this->error('[DIAGNOSIS: KEY BELUM DIISI] GEMINI_API_KEY belum diisi di environment (.env).');
 
                 return self::FAILURE;
@@ -68,7 +68,7 @@ class AiSmokeTestCommand extends Command
 
                 return self::SUCCESS;
             } catch (Throwable $e) {
-                $this->displayCategorizedError($e->getMessage());
+                $this->displayCategorizedError($e->getMessage(), 'gemini');
 
                 return self::FAILURE;
             }
@@ -80,22 +80,12 @@ class AiSmokeTestCommand extends Command
             return self::SUCCESS;
         }
 
-        $targetProvider = strtolower(trim((string) $this->option('provider')));
-        if ($targetProvider !== 'gemini') {
-            $this->warn("Proyek ini telah distandardisasi Gemini-only. Mengalihkan provider ke 'gemini'.");
-            $targetProvider = 'gemini';
-        }
-
-        if (empty($apiKey)) {
-            $this->error('[DIAGNOSIS: KEY BELUM DIISI] GEMINI_API_KEY kosong di .env. Silakan isi API key terlebih dahulu.');
-
-            return self::FAILURE;
-        }
-
-        $model = (string) config('ai.gemini.model');
-        $this->newLine();
-        $this->info("--> Menguji AI Provider [{$targetProvider}]...");
-        $this->line("    Model Terkonfigurasi: {$model}");
+        $target = strtolower(trim((string) $this->option('provider')));
+        $providers = match ($target) {
+            'all' => ['gemini', 'claude'],
+            'claude' => ['claude'],
+            default => ['gemini'],
+        };
 
         $dummyProfile = [
             'nama' => 'Budi Santoso',
@@ -111,48 +101,68 @@ class AiSmokeTestCommand extends Command
             'deskripsi' => 'Perusahaan konsultan IT dan cloud architecture.',
         ];
 
-        $start = microtime(true);
+        $allSuccess = true;
 
-        try {
-            $provider = $aiManager->provider($targetProvider);
-            $result = $provider->generateDraft($dummyProfile, $dummyCompany);
-
-            $elapsed = round(microtime(true) - $start, 2);
-
-            $this->info("    [OK] Sukses dalam {$elapsed} detik!");
-            $this->line("    Subjek: \"{$result['subjek']}\"");
-            $this->line('    Isi    : '.mb_substr($result['isi'], 0, 120).'...');
-            $this->line("    Model Terpakai: {$result['model']}");
-
+        foreach ($providers as $providerName) {
             $this->newLine();
-            $this->info('Smoke test Gemini AI berhasil merespons dengan format yang valid!');
+            $this->info("--> Menguji AI Provider [{$providerName}]...");
 
-            return self::SUCCESS;
-        } catch (Throwable $e) {
-            $elapsed = round(microtime(true) - $start, 2);
-            $this->error("    [GAGAL] ({$elapsed}s)");
-            $this->displayCategorizedError($e->getMessage());
+            $apiKey = (string) config("ai.{$providerName}.api_key");
+            $model = (string) config("ai.{$providerName}.model");
 
-            return self::FAILURE;
+            $this->line("    Model Terkonfigurasi: {$model}");
+
+            if (empty($apiKey)) {
+                $envName = $providerName === 'claude' ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
+                $this->warn("    [DIAGNOSIS: KEY BELUM DIISI] {$envName} belum diisi di environment (.env).");
+                $this->line("    Panggilan API sungguhan ke {$providerName} dilewati karena kunci belum disediakan.");
+                $allSuccess = false;
+
+                continue;
+            }
+
+            $start = microtime(true);
+
+            try {
+                $provider = $aiManager->provider($providerName);
+                $result = $provider->generateDraft($dummyProfile, $dummyCompany);
+
+                $elapsed = round(microtime(true) - $start, 2);
+
+                $this->info("    [OK] Sukses dalam {$elapsed} detik!");
+                $this->line("    Subjek: \"{$result['subjek']}\"");
+                $this->line('    Isi    : '.mb_substr($result['isi'], 0, 120).'...');
+                $this->line("    Model Terpakai: {$result['model']}");
+                $ucProvider = ucfirst($providerName);
+                $this->info("    Smoke test {$ucProvider} AI berhasil merespons dengan format yang valid!");
+            } catch (Throwable $e) {
+                $elapsed = round(microtime(true) - $start, 2);
+                $this->error("    [GAGAL] ({$elapsed}s)");
+                $this->displayCategorizedError($e->getMessage(), $providerName);
+                $allSuccess = false;
+            }
         }
+
+        return $allSuccess ? self::SUCCESS : self::FAILURE;
     }
 
-    protected function displayCategorizedError(string $rawMessage): void
+    protected function displayCategorizedError(string $rawMessage, string $provider = 'gemini'): void
     {
-        if (str_contains($rawMessage, '404') || str_contains($rawMessage, 'NOT_FOUND') || str_contains($rawMessage, 'tidak ditemukan')) {
+        if (str_contains($rawMessage, '404') || str_contains($rawMessage, 'NOT_FOUND') || str_contains($rawMessage, 'not_found_error') || str_contains($rawMessage, 'tidak ditemukan')) {
             $this->error('    [DIAGNOSIS: MODEL TIDAK DITEMUKAN]');
-            $this->line('    Model yang Anda minta tidak tersedia atau telah dideprecasi oleh Google.');
-            $this->line('    Solusi: Jalankan "php artisan ai:smoke --list-models" untuk melihat model yang tersedia.');
-        } elseif (str_contains($rawMessage, '429') || str_contains($rawMessage, 'RESOURCE_EXHAUSTED') || str_contains($rawMessage, 'kuota terlampaui')) {
+            $this->line('    Model yang Anda minta tidak tersedia atau telah dideprecasi oleh provider.');
+            if ($provider === 'gemini') {
+                $this->line('    Solusi: Jalankan "php artisan ai:smoke --list-models" untuk melihat model yang tersedia.');
+            }
+        } elseif (str_contains($rawMessage, '429') || str_contains($rawMessage, 'RESOURCE_EXHAUSTED') || str_contains($rawMessage, 'rate_limit_error') || str_contains($rawMessage, 'kuota terlampaui')) {
             $this->error('    [DIAGNOSIS: KENA RATE LIMIT / KUOTA]');
-            $this->line('    Permintaan melebihi batas RPM/RPD Google Gemini API untuk key Anda.');
-            $this->line('    Solusi: Tunggu beberapa saat atau sesuaikan GEMINI_RPM di .env.');
-        } elseif (str_contains($rawMessage, '401') || str_contains($rawMessage, '403') || str_contains($rawMessage, 'API Key')) {
+            $this->line('    Permintaan melebihi batas rate limit untuk key Anda.');
+        } elseif (str_contains($rawMessage, '401') || str_contains($rawMessage, '403') || str_contains($rawMessage, 'authentication_error') || str_contains($rawMessage, 'API Key')) {
             $this->error('    [DIAGNOSIS: KEY TIDAK VALID / DITOLAK]');
-            $this->line('    Kredensial API key ditolak oleh Google API.');
-        } elseif (str_contains($rawMessage, '503') || str_contains($rawMessage, '500') || str_contains($rawMessage, 'overload') || str_contains($rawMessage, 'high demand')) {
+            $this->line("    Kredensial API key ditolak oleh provider {$provider}.");
+        } elseif (str_contains($rawMessage, '503') || str_contains($rawMessage, '500') || str_contains($rawMessage, 'overloaded_error') || str_contains($rawMessage, 'overload') || str_contains($rawMessage, 'high demand')) {
             $this->error('    [DIAGNOSIS: SERVER OVERLOAD / TEMPORARY ERROR]');
-            $this->line('    Model Gemini sedang mengalami lonjakan beban sementara. Fallback model dapat digunakan.');
+            $this->line("    Server {$provider} sedang mengalami lonjakan beban sementara.");
         } else {
             $this->error("    [DETAIL ERROR]: {$rawMessage}");
         }
