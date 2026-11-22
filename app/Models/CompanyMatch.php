@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $label
  * @property string $alasan
  * @property string|null $label_override
+ * @property bool $is_selected
  * @property string|null $ai_provider
  * @property string|null $ai_model
  * @property Carbon|null $created_at
@@ -37,6 +38,7 @@ class CompanyMatch extends Model
         'label',
         'alasan',
         'label_override',
+        'is_selected',
         'ai_provider',
         'ai_model',
     ];
@@ -45,6 +47,7 @@ class CompanyMatch extends Model
     {
         return [
             'skor' => 'integer',
+            'is_selected' => 'boolean',
         ];
     }
 
@@ -58,8 +61,11 @@ class CompanyMatch extends Model
         return $this->belongsTo(Company::class);
     }
 
-    public function effectiveLabel(): string
+    /**
+     * Get effective label (takes label_override if present, otherwise initial label).
+     */
+    public function getEffectiveLabelAttribute(): string
     {
-        return $this->label_override ?? $this->label;
+        return $this->label_override ?: $this->label;
     }
 }

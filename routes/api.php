@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\Api\V1\AdminCompanyController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Automation\DraftController;
+use App\Http\Controllers\Api\V1\Automation\ImportController;
+use App\Http\Controllers\Api\V1\Automation\MatchController;
 use App\Http\Controllers\Api\V1\CompanyController;
 use App\Http\Controllers\Api\V1\CompanyPortalController;
 use App\Http\Controllers\Api\V1\CvController;
@@ -76,6 +79,33 @@ Route::prefix('v1')->group(function () {
                 'message' => 'Automation access granted.',
                 'user' => request()->user()?->email,
             ]);
+        });
+
+        // 1. Imports (Excel/CSV)
+        Route::prefix('imports')->group(function () {
+            Route::post('preview', [ImportController::class, 'preview']);
+            Route::get('/', [ImportController::class, 'index']);
+            Route::post('/', [ImportController::class, 'store']);
+            Route::get('{id}', [ImportController::class, 'show']);
+        });
+
+        // 2. AI Match & Review
+        Route::prefix('matches')->group(function () {
+            Route::post('/', [MatchController::class, 'match']);
+            Route::get('/', [MatchController::class, 'index']);
+            Route::post('bulk-select', [MatchController::class, 'bulkSelect']);
+            Route::get('{id}', [MatchController::class, 'show']);
+            Route::patch('{id}', [MatchController::class, 'update']);
+        });
+
+        // 3. AI Drafts
+        Route::prefix('drafts')->group(function () {
+            Route::post('generate', [DraftController::class, 'generate']);
+            Route::get('/', [DraftController::class, 'index']);
+            Route::post('bulk-approve', [DraftController::class, 'bulkApprove']);
+            Route::get('{id}', [DraftController::class, 'show']);
+            Route::put('{id}', [DraftController::class, 'update']);
+            Route::post('{id}/approve', [DraftController::class, 'approve']);
         });
     });
 });

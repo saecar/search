@@ -38,6 +38,8 @@ class Company extends Model
 
     public const SOURCE_EXCEL = 'excel';
 
+    public const SOURCE_IMPORT = 'excel';
+
     protected $fillable = [
         'nama',
         'email',
@@ -61,6 +63,11 @@ class Company extends Model
     }
 
     public function companyMatches(): HasMany
+    {
+        return $this->hasMany(CompanyMatch::class);
+    }
+
+    public function matches(): HasMany
     {
         return $this->hasMany(CompanyMatch::class);
     }

@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Automation;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Automation\ImportExcelRequest;
+use App\Http\Resources\ImportBatchResource;
+use App\Jobs\ImportCompaniesJob;
+use App\Models\ImportBatch;
+use App\Models\User;
+use App\Services\CompanyImportService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+class ImportController extends Controller
+{
+    /**
+     * Preview import summary (total, valid, duplicate, invalid) before persisting.
+     */
+    public function preview(ImportExcelRequest $request, CompanyImportService $service): JsonResponse
+    {
+        $file = $request->file('file');
+        $tempPath = $file->getRealPath();
+
+        $summary = $service->preview($tempPath);
+
+        return response()->json([
+            'message' => 'Preview data import berhasil dianalisis.',
+            'summary' => $summary,
+        ]);
+    }
+
+    /**
+     * Upload and queue Excel/CSV companies import.
+     */
+    public function store(ImportExcelRequest $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $file = $request->file('file');
+        $filename = $file->getClientOriginalName();
+        $storedPath = $file->store('imports', 'local');
+
+        $batch = ImportBatch::create([
+            'user_id' => $user->id,
+            'filename' => $filename,
+            'status' => ImportBatch::STATUS_PROCESSING,
+        ]);
+
+        ImportCompaniesJob::dispatch($batch->id, $storedPath);
+
+        return response()->json([
+            'message' => 'File import berhasil diunggah dan sedang diproses di background queue.',
+            'data' => ImportBatchResource::make($batch),
+        ], 202);
+    }
+
+    /**
+     * List all import batches for the user.
+     */
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $perPage = min(max($request->integer('per_page', 15), 1), 100);
+
+        $batches = ImportBatch::where('user_id', $user->id)
+            ->latest('id')
+            ->paginate($perPage);
+
+        return ImportBatchResource::collection($batches);
+    }
+
+    /**
+     * Show details of a specific import batch.
+     */
+    public function show(Request $request, int $id): ImportBatchResource
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $batch = ImportBatch::where('user_id', $user->id)->findOrFail($id);
+
+        return ImportBatchResource::make($batch);
+    }
+}
