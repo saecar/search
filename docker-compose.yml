@@ -68,15 +68,17 @@ services:
     container_name: web_pkl_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: web_pkl
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: ${DB_DATABASE:-web_pkl}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
     ports:
-      - "5432:5432"
+      # Hanya bind ke localhost (127.0.0.1) untuk dev. Di production, hilangkan blok ports ini
+      # agar PostgreSQL hanya dapat diakses melalui internal network Docker.
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d web_pkl"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_DATABASE:-web_pkl}"]
       interval: 5s
       timeout: 5s
       retries: 5
