@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Ai\AiManager;
 use App\Services\Ai\AiOutputSanitizer;
 use App\Services\Ai\Contracts\AiProvider;
+use App\Services\Ai\DraftLinter;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +18,8 @@ use RuntimeException;
 class DraftService
 {
     public function __construct(
-        protected AiManager $aiManager
+        protected AiManager $aiManager,
+        protected DraftLinter $linter
     ) {}
 
     /**
@@ -85,6 +87,27 @@ class DraftService
             // Sanitize draft output to prevent CRLF injection in subject and unwanted markup
             $draft = AiOutputSanitizer::sanitizeDraft($rawDraft);
 
+            $candidateSkills = (array) ($profile->skills ?? []);
+            $lintResult = $this->linter->lint($draft['subjek'], $draft['isi'], $candidateSkills);
+
+            // If initial linting fails (word count, quality, forbidden content), regenerate once
+            if (! $lintResult['is_valid']) {
+                Log::warning("Draft for company #{$company->id} failed initial linting: {$lintResult['reason']}. Regenerating once.");
+
+                $companyDataWithFeedback = $companyData;
+                $companyDataWithFeedback['catatan_revisi'] = "PERBAIKAN DRAF SEBELUMNYA: {$lintResult['reason']}. Pastikan panjang antara 80-180 kata, tanpa URL, email, nomor HP, placeholder, atau klaim skill yang tidak tercantum di profil kandidat.";
+
+                $retryDraft = $this->aiManager->execute('draft', function (AiProvider $provider) use ($profileData, $companyDataWithFeedback) {
+                    return $provider->generateDraft($profileData, $companyDataWithFeedback);
+                });
+
+                $draft = AiOutputSanitizer::sanitizeDraft($retryDraft);
+                $lintResult = $this->linter->lint($draft['subjek'], $draft['isi'], $candidateSkills);
+            }
+
+            $status = $lintResult['is_valid'] ? OutreachMessage::STATUS_DRAFT : OutreachMessage::STATUS_INVALID;
+            $lintError = $lintResult['is_valid'] ? null : $lintResult['reason'];
+
             // Atomic insertion with race-condition guard against duplicate SQLSTATE 23505
             try {
                 $message = OutreachMessage::create([
@@ -92,7 +115,8 @@ class DraftService
                     'user_id' => $user->id,
                     'subject' => $draft['subjek'],
                     'body' => $draft['isi'],
-                    'status' => OutreachMessage::STATUS_DRAFT,
+                    'status' => $status,
+                    'error' => $lintError,
                     'ai_provider' => $draft['provider'] ?: 'gemini',
                     'ai_model' => $draft['model'] ?: config('ai.gemini.model'),
                 ]);

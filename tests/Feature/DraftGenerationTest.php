@@ -85,7 +85,7 @@ test('generate draft job strictly enforces global 1 pt = 1 pesan rule', function
                             [
                                 'text' => json_encode([
                                     'subjek' => 'Permohonan Magang PKL - PT Teknologi Global',
-                                    'isi' => 'Yth. HRD PT Teknologi Global, saya tertarik dengan bidang IT Services...',
+                                    'isi' => 'Yth. HRD PT Teknologi Global, saya tertarik dengan bidang IT Services. '.str_repeat('kata ', 85),
                                 ]),
                             ],
                         ],
@@ -118,11 +118,13 @@ test('user can update and approve draft into queued status', function () {
     $user = User::factory()->create(['email' => 'whitelist1@example.com']);
     $company = Company::factory()->create(['status' => Company::STATUS_VERIFIED]);
 
+    $validBody = 'Dengan hormat, saya mengajukan permohonan magang PKL di perusahaan Bapak dan Ibu. Saya merupakan siswa jurusan Teknik Informatika yang memiliki minat besar dalam pengembangan aplikasi web dan sistem informasi. Selama masa studi, saya telah mempelajari dasar-dasar pemrograman, struktur data, serta pembuatan antarmuka pengguna yang bersih dan mudah digunakan. Saya sangat antusias untuk mengaplikasikan ilmu teoritis yang telah saya dapatkan ke dalam proyek industri nyata di bawah bimbingan para profesional di tim perusahaan ini. Besar harapan saya agar dapat diberikan kesempatan untuk berkontribusi secara positif, belajar hal-hal baru, dan menyelesaikan tugas-tugas magang dengan disiplin dan penuh tanggung jawab selama periode PKL berlangsung. Terima kasih atas perhatian dan kesempatan yang diberikan.';
+
     $draft = OutreachMessage::create([
         'company_id' => $company->id,
         'user_id' => $user->id,
         'subject' => 'Draft Subjek Asli',
-        'body' => 'Draft Isi Asli',
+        'body' => $validBody,
         'status' => OutreachMessage::STATUS_DRAFT,
     ]);
 
@@ -130,7 +132,7 @@ test('user can update and approve draft into queued status', function () {
     $editResponse = $this->actingAs($user, 'sanctum')
         ->putJson("/api/v1/automation/drafts/{$draft->id}", [
             'subject' => 'Subjek yang Diperbaiki',
-            'body' => 'Isi email yang sudah dikoreksi.',
+            'body' => $validBody,
         ]);
 
     $editResponse->assertStatus(200)

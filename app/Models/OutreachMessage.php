@@ -40,6 +40,8 @@ class OutreachMessage extends Model
 
     public const STATUS_NEEDS_REVIEW = 'needs_review';
 
+    public const STATUS_INVALID = 'invalid';
+
     protected $fillable = [
         'company_id',
         'user_id',

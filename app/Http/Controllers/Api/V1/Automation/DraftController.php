@@ -8,6 +8,7 @@ use App\Http\Resources\OutreachMessageResource;
 use App\Jobs\GenerateDraftJob;
 use App\Models\OutreachMessage;
 use App\Models\User;
+use App\Services\Ai\DraftLinter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -107,9 +108,9 @@ class DraftController extends Controller
     }
 
     /**
-     * Approve draft: change status from draft to queued.
+     * Approve draft: change status from draft to queued after quality linting check.
      */
-    public function approve(Request $request, int $id): JsonResponse
+    public function approve(Request $request, int $id, DraftLinter $linter): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -126,9 +127,21 @@ class DraftController extends Controller
             ], 422);
         }
 
+        // Quality and safety linting before queuing
+        $candidateSkills = (array) ($user->profile?->skills ?? []);
+        $lint = $linter->lint($draft->subject, $draft->body, $candidateSkills);
+
+        if (! $lint['is_valid']) {
+            return response()->json([
+                'message' => 'Draft tidak memenuhi standar kualitas dan tidak dapat dimasukkan ke antrean: '.$lint['reason'],
+                'violations' => $lint['violations'],
+            ], 422);
+        }
+
         $draft->update([
             'status' => OutreachMessage::STATUS_QUEUED,
             'queued_at' => now(),
+            'error' => null,
         ]);
 
         return response()->json([
@@ -138,9 +151,9 @@ class DraftController extends Controller
     }
 
     /**
-     * Bulk approve multiple drafts into queued state.
+     * Bulk approve multiple drafts into queued state with quality linting.
      */
-    public function bulkApprove(Request $request): JsonResponse
+    public function bulkApprove(Request $request, DraftLinter $linter): JsonResponse
     {
         $this->authorize('viewAny', OutreachMessage::class);
 
@@ -152,17 +165,38 @@ class DraftController extends Controller
             'ids.*' => ['integer', 'exists:outreach_messages,id'],
         ]);
 
-        $updated = OutreachMessage::where('user_id', $user->id)
+        $candidateSkills = (array) ($user->profile?->skills ?? []);
+
+        $messages = OutreachMessage::where('user_id', $user->id)
             ->whereIn('id', $data['ids'])
             ->where('status', '!=', OutreachMessage::STATUS_SENT)
-            ->update([
-                'status' => OutreachMessage::STATUS_QUEUED,
-                'queued_at' => now(),
-            ]);
+            ->get();
+
+        $approvedCount = 0;
+        $rejectedCount = 0;
+
+        foreach ($messages as $msg) {
+            $lint = $linter->lint($msg->subject, $msg->body, $candidateSkills);
+            if ($lint['is_valid']) {
+                $msg->update([
+                    'status' => OutreachMessage::STATUS_QUEUED,
+                    'queued_at' => now(),
+                    'error' => null,
+                ]);
+                $approvedCount++;
+            } else {
+                $msg->update([
+                    'status' => OutreachMessage::STATUS_INVALID,
+                    'error' => $lint['reason'],
+                ]);
+                $rejectedCount++;
+            }
+        }
 
         return response()->json([
-            'message' => "Berhasil menyetujui {$updated} draft ke antrean pengiriman.",
-            'updated_count' => $updated,
+            'message' => "Berhasil memproses antrean: {$approvedCount} disetujui, {$rejectedCount} ditolak karena tidak lolos linter kualitas.",
+            'updated_count' => $approvedCount,
+            'rejected_count' => $rejectedCount,
         ]);
     }
 }
