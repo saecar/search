@@ -81,6 +81,38 @@ test('whitelist user can be created and verified via artisan command', function 
         ->and($user->profile)->not->toBeNull();
 });
 
+test('user:create-whitelist fills email_verified_at when creating or updating user', function () {
+    Config::set('automation.whitelist', ['newwhitelisted@example.com', 'unverified@example.com']);
+
+    // 1. Create brand new user
+    $exitCode = Artisan::call('user:create-whitelist', [
+        'email' => 'newwhitelisted@example.com',
+        '--name' => 'Whitelisted Brand New',
+        '--password' => 'secret1234',
+    ]);
+
+    expect($exitCode)->toBe(0);
+
+    $user = User::where('email', 'newwhitelisted@example.com')->first();
+    expect($user)->not->toBeNull()
+        ->and($user->email_verified_at)->not->toBeNull();
+
+    // 2. Update existing unverified user
+    $unverified = User::factory()->create([
+        'email' => 'unverified@example.com',
+        'email_verified_at' => null,
+    ]);
+
+    $updateExit = Artisan::call('user:create-whitelist', [
+        'email' => 'unverified@example.com',
+        '--name' => 'Now Verified Whitelist',
+        '--password' => 'newpassword123',
+    ]);
+
+    expect($updateExit)->toBe(0);
+    expect($unverified->fresh()->email_verified_at)->not->toBeNull();
+});
+
 test('unverified whitelist user is blocked from automation area', function () {
     $user = User::factory()->create([
         'email' => 'whitelisted@example.com',

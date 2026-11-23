@@ -15,11 +15,18 @@ class CreateWhitelistUserCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'automation:create-user 
+    protected $signature = 'user:create-whitelist 
                             {email : Email address of the whitelisted account}
                             {--name=Whitelist User : Name of the user}
                             {--password=password123 : Plain text password}
                             {--role=pelamar : Role for the user (default: pelamar)}';
+
+    /**
+     * The console command aliases.
+     *
+     * @var array<int, string>
+     */
+    protected $aliases = ['automation:create-user'];
 
     /**
      * The console command description.
@@ -38,7 +45,7 @@ class CreateWhitelistUserCommand extends Command
 
         if (! in_array($email, $whitelist, true)) {
             $this->warn("Perhatian: Email [{$email}] belum terdaftar dalam AUTOMATION_WHITELIST di .env.");
-            if (! $this->confirm('Tetap buat user ini?', true)) {
+            if ($this->input->isInteractive() && ! $this->confirm('Tetap buat user ini?', true)) {
                 return self::FAILURE;
             }
         }
