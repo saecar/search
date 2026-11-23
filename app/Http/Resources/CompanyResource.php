@@ -21,7 +21,7 @@ class CompanyResource extends JsonResource
         return [
             'id' => $this->id,
             'nama' => $this->nama,
-            'email' => $this->email,
+            'email' => $this->when($request->user() && ($request->user()->id === $this->owner_user_id || $request->user()->isAdmin()), $this->email),
             'bidang' => $this->bidang,
             'deskripsi' => $this->deskripsi,
             'alamat' => $this->alamat,

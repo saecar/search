@@ -17,6 +17,10 @@ class CompanyController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Company::verified()
+            ->where(function ($q) {
+                $q->where('source', '!=', Company::SOURCE_EXCEL)
+                    ->orWhere('status', Company::STATUS_VERIFIED);
+            })
             ->with(['jobOpenings' => fn ($q) => $q->where('aktif', true)])
             ->latest('id');
 
@@ -61,7 +65,7 @@ class CompanyController extends Controller
         $currentUser = $request->user();
         $isOwnerOrAdmin = $currentUser && ($currentUser->id === $company->owner_user_id || $currentUser->isAdmin());
 
-        if ($company->status !== Company::STATUS_VERIFIED && ! $isOwnerOrAdmin) {
+        if (($company->status !== Company::STATUS_VERIFIED || ($company->source === Company::SOURCE_EXCEL && $company->status !== Company::STATUS_VERIFIED)) && ! $isOwnerOrAdmin) {
             return response()->json([
                 'message' => 'Perusahaan ini belum diverifikasi.',
             ], 404);
