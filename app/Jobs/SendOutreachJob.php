@@ -148,7 +148,7 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($mode === 'allowlist') {
-            $allowlist = (array) config('automation.allowed_recipients', []);
+            $allowlist = array_map(fn ($e) => strtolower(trim((string) $e)), (array) config('automation.allowed_recipients', []));
             if (! in_array($targetEmail, $allowlist, true)) {
                 Log::info('[ALLOWLIST] Recipient is not in OUTREACH_ALLOWED_RECIPIENTS. Skipping dispatch.', ['recipient' => $maskedEmail]);
 

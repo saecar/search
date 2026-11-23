@@ -147,15 +147,23 @@ class GmailService
             return (self::$fakeSender)($token, $toEmail, $subject, $body, $cvAttachmentPath);
         }
 
-        // Hard safety check: prevent real sending in local/testing when using mock credentials
-        if (app()->environment('testing', 'local') && ($this->clientId === 'fake-client-id' || empty($this->clientId) || config('mail.default') === 'log')) {
-            Log::info('SAFETY GUARD: Real email sending blocked in local/test environment. Mock outreach simulated.', [
+        // Strict safety check: prevent real sending in testing environment or with mock credentials
+        $isMockToken = empty($token->access_token)
+            || str_starts_with($token->access_token, 'fake-')
+            || $token->access_token === 'mock-token';
+
+        $isMockClient = empty($this->clientId)
+            || $this->clientId === 'fake-client-id'
+            || str_starts_with($this->clientId, 'fake-');
+
+        if (app()->environment('testing') || $isMockToken || $isMockClient) {
+            Log::info('SAFETY GUARD: Real email sending blocked (testing environment or mock credentials). Mock outreach simulated.', [
                 'recipient' => LogMasker::maskEmail($toEmail),
             ]);
 
             return [
-                'message_id' => 'mock-local-msg-'.bin2hex(random_bytes(8)),
-                'thread_id' => 'mock-local-thread-'.bin2hex(random_bytes(8)),
+                'message_id' => 'mock-outreach-msg-'.bin2hex(random_bytes(8)),
+                'thread_id' => 'mock-outreach-thread-'.bin2hex(random_bytes(8)),
             ];
         }
 
