@@ -95,3 +95,98 @@ test('ai smoke test command fails gracefully when API key is missing', function 
     expect($exitCode)->toBe(1)
         ->and($output)->toContain('KEY BELUM DIISI');
 });
+
+test('ai smoke test command runs full capability suite with --all flag and validates schemas', function () {
+    Config::set('ai.gemini.api_key', 'test-gemini-key');
+    Config::set('ai.gemini.model', 'gemini-3.5-flash-lite');
+
+    // Create testing PDF if not exists
+    if (! file_exists(storage_path('testing/sample_cv.pdf'))) {
+        @mkdir(storage_path('testing'), 0755, true);
+        file_put_contents(storage_path('testing/sample_cv.pdf'), '%PDF-1.4 sample pdf content');
+    }
+
+    $callSequence = 0;
+    Http::fake([
+        '*generativelanguage.googleapis.com*' => function () use (&$callSequence) {
+            $callSequence++;
+            // 1. scanCv response
+            if ($callSequence === 1) {
+                return Http::response([
+                    'candidates' => [
+                        [
+                            'content' => [
+                                'parts' => [
+                                    [
+                                        'text' => json_encode([
+                                            'nama' => 'Budi Santoso',
+                                            'jurusan' => 'Teknik Informatika',
+                                            'skills' => ['Laravel', 'PostgreSQL', 'Docker'],
+                                            'ringkasan' => 'Mahasiswa tingkat akhir fokus pada web backend.',
+                                        ]),
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            // 2. matchCompanies response
+            if ($callSequence === 2) {
+                return Http::response([
+                    'candidates' => [
+                        [
+                            'content' => [
+                                'parts' => [
+                                    [
+                                        'text' => json_encode([
+                                            ['id' => 101, 'skor' => 88, 'label' => 'cocok', 'alasan' => 'Cocok bidang cloud'],
+                                            ['id' => 102, 'skor' => 92, 'label' => 'cocok', 'alasan' => 'Cocok laravel backend'],
+                                            ['id' => 103, 'skor' => 20, 'label' => 'tidak_cocok', 'alasan' => 'Bidang agrikultur tidak relevan'],
+                                            ['id' => 104, 'skor' => 45, 'label' => 'ragu', 'alasan' => 'Bidang percetakan butuh skill desain'],
+                                        ]),
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            // 3. generateDraft response
+            return Http::response([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                [
+                                    'text' => json_encode([
+                                        'subjek' => 'Permohonan Magang PKL - Budi Santoso',
+                                        'isi' => 'Yth. HRD PT Kreasi Web Media, saya ingin mengajukan PKL...',
+                                    ]),
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ]);
+        },
+    ]);
+
+    $exitCode = Artisan::call('ai:smoke', [
+        '--all' => true,
+        '--force' => true,
+    ]);
+
+    $output = Artisan::output();
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('[1/3] Uji Coba scanCv')
+        ->and($output)->toContain('[2/3] Uji Coba matchCompanies')
+        ->and($output)->toContain('[3/3] Uji Coba generateDraft')
+        ->and($output)->toContain('Seluruh kapabilitas AI (gemini) valid terhadap schema JSON');
+
+    // Ensure no DB changes or email records
+    expect(OutreachMessage::count())->toBe(0)
+        ->and(SendLog::count())->toBe(0);
+});
