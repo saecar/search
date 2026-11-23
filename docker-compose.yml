@@ -17,6 +17,8 @@ services:
       - DB_DATABASE=web_pkl
       - DB_USERNAME=postgres
       - DB_PASSWORD=secretpassword
+      - QUEUE_CONNECTION=database
+      - CACHE_STORE=database
     depends_on:
       postgres:
         condition: service_healthy
@@ -38,6 +40,8 @@ services:
       - DB_DATABASE=web_pkl
       - DB_USERNAME=postgres
       - DB_PASSWORD=secretpassword
+      - QUEUE_CONNECTION=database
+      - CACHE_STORE=database
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,6 +63,8 @@ services:
       - DB_DATABASE=web_pkl
       - DB_USERNAME=postgres
       - DB_PASSWORD=secretpassword
+      - QUEUE_CONNECTION=database
+      - CACHE_STORE=database
     depends_on:
       postgres:
         condition: service_healthy

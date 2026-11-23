@@ -65,6 +65,12 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Log::info('Outreach sending mode initialized: ['.config('automation.mode', 'dry_run').']');
+
+        // Check cross-process atomic lock driver support
+        $cacheStore = (string) config('cache.default');
+        if (! app()->runningUnitTests() && in_array($cacheStore, ['file', 'array', 'null'], true)) {
+            Log::warning("[CACHE LOCK WARNING] Default CACHE_STORE is set to '{$cacheStore}'. Atomic cross-process locks (e.g. WithoutOverlapping, ShouldBeUnique across workers) require 'database' or 'redis' to prevent race conditions.");
+        }
     }
 
     /**
