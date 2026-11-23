@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Ai\AiCircuitBreakerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class CvController extends Controller
 {
@@ -73,6 +74,37 @@ class CvController extends Controller
             'ringkasan' => $profile->ringkasan,
             'ai_provider' => $profile->ai_provider,
             'ai_model' => $profile->ai_model,
+        ]);
+    }
+
+    /**
+     * Delete the uploaded CV file and clear extracted profile scan results.
+     */
+    public function destroy(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $profile = $user->profile;
+
+        if ($profile) {
+            if ($profile->cv_path && Storage::disk('local')->exists($profile->cv_path)) {
+                Storage::disk('local')->delete($profile->cv_path);
+            }
+
+            $profile->update([
+                'cv_path' => null,
+                'cv_scan_status' => 'idle',
+                'cv_scan_result' => null,
+                'jurusan' => null,
+                'skills' => [],
+                'ringkasan' => null,
+                'ai_provider' => null,
+                'ai_model' => null,
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'File CV dan riwayat hasil scan berhasil dihapus.',
         ]);
     }
 }

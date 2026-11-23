@@ -49,6 +49,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'role:pelamar'])->group(function () {
         Route::post('cv/scan', [CvController::class, 'scan'])->middleware('throttle:ai-operations');
         Route::get('cv/status', [CvController::class, 'status']);
+        Route::delete('cv', [CvController::class, 'destroy']);
         Route::post('job-openings/{id}/apply', [JobApplicationController::class, 'apply']);
     });
 

@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('outreach:send')->daily();
 Schedule::command('outreach:cleanup-stuck')->everyFifteenMinutes();
+Schedule::command('cv:prune-retention')->daily();

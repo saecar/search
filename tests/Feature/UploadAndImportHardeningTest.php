@@ -29,6 +29,7 @@ test('cv upload rejects spoofed non-pdf file disguised with pdf extension', func
 
     $response = $this->actingAs($pelamar)->postJson('/api/v1/cv/scan', [
         'cv' => $fakePdf,
+        'consent' => true,
     ]);
 
     $response->assertStatus(422)
@@ -50,6 +51,7 @@ test('cv upload accepts genuine pdf with magic bytes header', function () {
 
     $response = $this->actingAs($pelamar)->postJson('/api/v1/cv/scan', [
         'cv' => $genuinePdf,
+        'consent' => true,
     ]);
 
     $response->assertStatus(202)

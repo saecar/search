@@ -5,6 +5,8 @@ use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +24,7 @@ test('pelamar can upload cv and dispatch scan job', function () {
     $response = $this->actingAs($pelamar, 'sanctum')
         ->postJson('/api/v1/cv/scan', [
             'cv' => $pdf,
+            'consent' => true,
         ]);
 
     $response->assertStatus(202)
@@ -137,4 +140,96 @@ test('pelamar can review and correct profile data after scan', function () {
     $profile->refresh();
     expect($profile->jurusan)->toBe('Teknik Informatika & Komputer')
         ->and($profile->skills)->toHaveCount(4);
+});
+
+test('cv scan requires mandatory consent checkbox', function () {
+    Storage::fake('local');
+    $pelamar = User::factory()->create(['role' => User::ROLE_PELAMAR]);
+    $pdf = UploadedFile::fake()->createWithContent('curriculum_vitae.pdf', "%PDF-1.5\nDummy PDF content\n%%EOF");
+
+    // Attempt scan without consent field
+    $response = $this->actingAs($pelamar, 'sanctum')
+        ->postJson('/api/v1/cv/scan', [
+            'cv' => $pdf,
+        ]);
+
+    $response->assertStatus(422)
+        ->assertJsonValidationErrors(['consent']);
+
+    // Attempt scan with consent false
+    $responseFalse = $this->actingAs($pelamar, 'sanctum')
+        ->postJson('/api/v1/cv/scan', [
+            'cv' => $pdf,
+            'consent' => false,
+        ]);
+
+    $responseFalse->assertStatus(422)
+        ->assertJsonValidationErrors(['consent']);
+});
+
+test('pelamar can delete cv file and clear scan profile data via DELETE /cv', function () {
+    Storage::fake('local');
+    $pelamar = User::factory()->create(['role' => User::ROLE_PELAMAR]);
+
+    $filePath = 'cv/test_cv_to_delete.pdf';
+    Storage::disk('local')->put($filePath, '%PDF-1.4 sample content');
+
+    $profile = Profile::create([
+        'user_id' => $pelamar->id,
+        'cv_path' => $filePath,
+        'cv_scan_status' => 'completed',
+        'cv_scan_result' => ['skills' => ['PHP']],
+        'jurusan' => 'Informatika',
+        'skills' => ['PHP'],
+        'ringkasan' => 'Ringkasan lama',
+    ]);
+
+    Storage::disk('local')->assertExists($filePath);
+
+    $response = $this->actingAs($pelamar, 'sanctum')
+        ->deleteJson('/api/v1/cv');
+
+    $response->assertStatus(200)
+        ->assertJsonPath('message', 'File CV dan riwayat hasil scan berhasil dihapus.');
+
+    // Assert physical file deleted
+    Storage::disk('local')->assertMissing($filePath);
+
+    // Assert profile fields cleared
+    $profile->refresh();
+    expect($profile->cv_path)->toBeNull()
+        ->and($profile->cv_scan_status)->toBe('idle')
+        ->and($profile->cv_scan_result)->toBeNull()
+        ->and($profile->jurusan)->toBeNull()
+        ->and($profile->skills)->toBeEmpty();
+});
+
+test('prune expired cv command deletes cv files older than retention policy', function () {
+    Storage::fake('local');
+    $pelamar = User::factory()->create(['role' => User::ROLE_PELAMAR]);
+
+    $filePath = 'cv/expired_cv.pdf';
+    Storage::disk('local')->put($filePath, '%PDF-1.4 old cv');
+
+    $profile = Profile::create([
+        'user_id' => $pelamar->id,
+        'cv_path' => $filePath,
+        'cv_scan_status' => 'completed',
+    ]);
+    // Force updated_at to 35 days ago
+    $profile->updated_at = Carbon::now()->subDays(35);
+    $profile->saveQuietly();
+
+    Storage::disk('local')->assertExists($filePath);
+
+    $exitCode = Artisan::call('cv:prune-retention', ['--days' => 30]);
+
+    expect($exitCode)->toBe(0);
+
+    // File must be deleted
+    Storage::disk('local')->assertMissing($filePath);
+
+    $profile->refresh();
+    expect($profile->cv_path)->toBeNull()
+        ->and($profile->cv_scan_status)->toBe('expired');
 });

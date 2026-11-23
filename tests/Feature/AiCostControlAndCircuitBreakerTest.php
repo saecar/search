@@ -40,7 +40,7 @@ test('user cv scan daily quota is enforced', function () {
     $file = UploadedFile::fake()->createWithContent('resume.pdf', "%PDF-1.5\nMock PDF\n%%EOF");
 
     $response = $this->actingAs($user, 'sanctum')
-        ->postJson('/api/v1/cv/scan', ['cv' => $file]);
+        ->postJson('/api/v1/cv/scan', ['cv' => $file, 'consent' => true]);
 
     $response->assertStatus(422)
         ->assertJsonValidationErrors(['cv']);
@@ -59,7 +59,7 @@ test('pdf file size exceeding limit is rejected', function () {
     $largeFile = UploadedFile::fake()->createWithContent('large.pdf', $largeContent);
 
     $response = $this->actingAs($user, 'sanctum')
-        ->postJson('/api/v1/cv/scan', ['cv' => $largeFile]);
+        ->postJson('/api/v1/cv/scan', ['cv' => $largeFile, 'consent' => true]);
 
     $response->assertStatus(422)
         ->assertJsonValidationErrors(['cv']);

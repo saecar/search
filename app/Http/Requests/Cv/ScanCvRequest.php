@@ -21,6 +21,7 @@ class ScanCvRequest extends FormRequest
         $maxKb = (int) config('ai.max_pdf_size_kb', 5120);
 
         return [
+            'consent' => ['required', 'accepted'],
             'cv' => [
                 'required',
                 'file',
@@ -71,6 +72,8 @@ class ScanCvRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'consent.required' => 'Persetujuan pemrosesan CV wajib dicentang.',
+            'consent.accepted' => 'Anda harus menyetujui pemrosesan data CV oleh sistem AI.',
             'cv.required' => 'File CV (PDF) wajib diunggah.',
             'cv.mimes' => 'File CV harus berformat PDF.',
             'cv.max' => 'Ukuran file CV maksimal 5MB.',
