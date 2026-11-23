@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('outreach:send')->daily();
+Schedule::command('outreach:cleanup-stuck')->everyFifteenMinutes();
