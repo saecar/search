@@ -22,6 +22,37 @@ Backend REST API untuk platform pencarian tempat Praktik Kerja Lapangan (PKL) / 
 
 ---
 
+## Setup Google OAuth
+
+Agar fitur integrasi Gmail API (`gmail.send`) dan pengiriman outreach berjalan di lokal maupun staging/production, lakukan langkah berikut di **Google Cloud Console**:
+
+1. **Aktifkan Gmail API**:
+   - Buka proyek Google Cloud Anda, masuk ke **APIs & Services -> Library**, lalu cari dan klik **Enable** pada **Gmail API**.
+
+2. **Konfigurasi OAuth Consent Screen / Google Auth Platform**:
+   - Masuk ke **Google Auth Platform** (**Overview / Branding -> Audience -> Data Access**).
+   - Pilih tipe user **External** (untuk akun `@gmail.com` biasa) atau **Internal** (khusus organisasi Google Workspace).
+   - Pada menu **Data Access (Scopes)**, klik **Add or remove scopes** dan pastikan scope berikut terdaftar (sesuai permintaan di backend):
+     - `https://www.googleapis.com/auth/gmail.send`
+     - `https://www.googleapis.com/auth/userinfo.email`
+
+3. **Tambahkan Test Users (Audience)**:
+   - Selama aplikasi masih berstatus **Testing**, buka menu **Audience -> Test users** dan daftarkan seluruh alamat Gmail yang akan digunakan oleh akun whitelist. Akun di luar daftar ini akan ditolak Google dengan `Error 403: access_denied`.
+
+4. **Buat OAuth Client ID & Redirect URI (Tanpa Trailing Slash)**:
+   - Masuk ke **Clients -> Create OAuth client ID** dan pilih **Application type: Web application**.
+   - Pada **Authorized redirect URIs**, masukkan URL callback backend **persis tanpa trailing slash (`/`)**:
+     ```text
+     http://localhost:8000/api/v1/automation/google/callback
+     ```
+   - Pada **Authorized JavaScript origins** (opsional), isi hanya origin frontend tanpa path maupun trailing slash (misalnya `http://localhost:5173`), bukan URL callback `/api/v1/...`.
+   - Salin **Client ID** dan **Client Secret** ke file `.env` lokal Anda (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan `GOOGLE_REDIRECT_URI`), serta sesuaikan `FRONTEND_URL` / `CORS_ALLOWED_ORIGINS` (default lokal Vite: `http://localhost:5173`).
+
+> [!IMPORTANT]
+> **Kedaluwarsa Refresh Token di Mode Testing**: Aplikasi OAuth Google yang masih berstatus **Testing** (*Publishing status: Testing*) menerbitkan **refresh token yang kedaluwarsa sekitar 7 hari**. Jika token sudah kedaluwarsa atau dicabut, hubungkan ulang akun Gmail melalui endpoint `/api/v1/automation/google/redirect`.
+
+---
+
 ## Panduan Uji Kirim Email ke Alamat Sendiri (Allowlist Mode)
 
 Untuk menguji pengiriman email nyata menggunakan akun Google/Gmail asli Anda tanpa risiko terkirim ke alamat email perusahaan sungguhan, gunakan mode **`allowlist`**.
