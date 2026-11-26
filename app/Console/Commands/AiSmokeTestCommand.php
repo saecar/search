@@ -205,9 +205,9 @@ class AiSmokeTestCommand extends Command
             $this->table(['Field', 'Hasil Ekstraksi'], [
                 ['Nama', $cvResult['nama'] ?: '(tidak terdeteksi)'],
                 ['Jurusan', $cvResult['jurusan'] ?: '(tidak terdeteksi)'],
-                ['Skills', implode(', ', (array) ($cvResult['skills'] ?? []))],
-                ['Ringkasan', mb_substr((string) ($cvResult['ringkasan'] ?? ''), 0, 100).'...'],
-                ['Model', $cvResult['model'] ?? '-'],
+                ['Skills', implode(', ', $cvResult['skills'])],
+                ['Ringkasan', mb_substr($cvResult['ringkasan'], 0, 100).'...'],
+                ['Model', $cvResult['model'] ?: '-'],
             ]);
 
             if (! empty($cvResult['nama'])) {
@@ -265,7 +265,7 @@ class AiSmokeTestCommand extends Command
                 $m['id'],
                 $m['skor'],
                 $m['label'],
-                mb_substr((string) ($m['alasan'] ?? ''), 0, 60).'...',
+                mb_substr($m['alasan'], 0, 60).'...',
             ], $matchResults));
         } catch (Throwable $e) {
             $this->error('    [GAGAL matchCompanies]');
