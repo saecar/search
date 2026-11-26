@@ -209,6 +209,53 @@ test('ai manager retries once and fails over to lighter fallback model on failur
         ->and($result['model'])->toBe('gemini-3.5-flash-lite');
 });
 
+test('default gemini fallback model is active gemini-3.1-flash-lite and works during failover', function () {
+    $aiConfigContents = file_get_contents(config_path('ai.php'));
+
+    expect($aiConfigContents)
+        ->toContain("'fallback_model' => env('GEMINI_FALLBACK_MODEL', 'gemini-3.1-flash-lite')");
+
+    Config::set('ai.default', 'gemini');
+    Config::set('ai.gemini.model', 'gemini-3.5-flash-lite');
+    Config::set('ai.gemini.fallback_model', 'gemini-3.1-flash-lite');
+    Config::set('ai.tasks.draft', 'gemini');
+
+    Http::fake([
+        '*models/gemini-3.5-flash-lite:generateContent*' => Http::response(['error' => ['message' => '503 Service Unavailable']], 503),
+        '*models/gemini-3.1-flash-lite:generateContent*' => Http::response([
+            'candidates' => [
+                [
+                    'content' => [
+                        'parts' => [
+                            [
+                                'text' => json_encode([
+                                    'subjek' => 'Permohonan Kerja Praktek',
+                                    'isi' => 'Halo HRD, saya melamar posisi magang.',
+                                ]),
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]),
+    ]);
+
+    $result = app(AiManager::class)->execute(
+        'draft',
+        fn ($provider) => $provider->generateDraft(
+            ['nama' => 'Siti', 'jurusan' => 'TI', 'skills' => ['Laravel']],
+            ['id' => 10, 'nama_pt' => 'PT Nusantara', 'bidang' => 'IT']
+        )
+    );
+
+    expect($result['subjek'])->toBe('Permohonan Kerja Praktek')
+        ->and($result['isi'])->toContain('melamar posisi magang')
+        ->and($result['model'])->toBe('gemini-3.1-flash-lite')
+        ->and($result)->not->toHaveKey('error');
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'models/gemini-3.1-flash-lite:generateContent'));
+});
+
 test('gemini provider handles http 429 with exponential backoff and retry-after header', function () {
     $attempts = 0;
     Http::fake([

@@ -60,7 +60,7 @@ class AiManager
         $this->circuitBreaker->ensureCanExecute();
 
         $primary = $this->forTask($task);
-        $fallbackModel = (string) config('ai.gemini.fallback_model', 'gemini-2.5-flash-lite');
+        $fallbackModel = (string) config('ai.gemini.fallback_model', 'gemini-3.1-flash-lite');
 
         try {
             // Attempt 1: Primary provider & model
