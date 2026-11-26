@@ -39,7 +39,8 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID', 'fake-client-id'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET', 'fake-client-secret'),
         'redirect_uri' => env('GOOGLE_REDIRECT_URI', 'http://localhost:8000/api/v1/automation/google/callback'),
-        'frontend_redirect_url' => env('FRONTEND_URL', 'http://localhost:3000').'/automation/gmail-connected',
+        'frontend_redirect_url' => env('GOOGLE_FRONTEND_REDIRECT')
+            ?: rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/').'/automation/gmail-connected',
     ],
 
 ];

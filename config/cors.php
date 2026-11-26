@@ -14,7 +14,7 @@ return [
 
     'allowed_origins' => array_values(array_filter(array_map(
         fn (string $origin) => trim($origin),
-        explode(',', (string) env('CORS_ALLOWED_ORIGINS', env('FRONTEND_URL', 'http://localhost:3000')))
+        explode(',', (string) (env('CORS_ALLOWED_ORIGINS') ?: env('FRONTEND_URL', 'http://localhost:5173')))
     ))),
 
     'allowed_origins_patterns' => [],

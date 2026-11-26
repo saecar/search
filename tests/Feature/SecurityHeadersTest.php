@@ -74,3 +74,39 @@ test('forwarded headers from configured trusted proxy are respected when host is
     expect(request()->getHost())->toBe('api.webpkl.test')
         ->and(request()->ip())->toBe('203.0.113.44');
 });
+
+test('cors allows configured vite origin and never echoes untrusted origin', function () {
+    Config::set('cors.allowed_origins', ['http://localhost:5173']);
+
+    $allowedResponse = $this->withHeaders([
+        'Origin' => 'http://localhost:5173',
+        'Access-Control-Request-Method' => 'GET',
+    ])->options('/api/v1/companies');
+
+    $allowedResponse->assertHeader('Access-Control-Allow-Origin', 'http://localhost:5173');
+
+    $blockedResponse = $this->withHeaders([
+        'Origin' => 'https://untrusted.example.com',
+        'Access-Control-Request-Method' => 'GET',
+    ])->options('/api/v1/companies');
+
+    expect($blockedResponse->headers->get('Access-Control-Allow-Origin'))
+        ->not->toBe('https://untrusted.example.com')
+        ->not->toBe('*');
+
+    Config::set('cors.allowed_origins', ['http://localhost:5173', 'https://vite.example.com']);
+
+    $customAllowedResponse = $this->withHeaders([
+        'Origin' => 'https://vite.example.com',
+        'Access-Control-Request-Method' => 'GET',
+    ])->options('/api/v1/companies');
+
+    $customAllowedResponse->assertHeader('Access-Control-Allow-Origin', 'https://vite.example.com');
+
+    $multiBlockedResponse = $this->withHeaders([
+        'Origin' => 'https://untrusted.example.com',
+        'Access-Control-Request-Method' => 'GET',
+    ])->options('/api/v1/companies');
+
+    expect($multiBlockedResponse->headers->get('Access-Control-Allow-Origin'))->toBeNull();
+});

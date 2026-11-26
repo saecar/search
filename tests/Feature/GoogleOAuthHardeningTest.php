@@ -204,3 +204,46 @@ test('disconnect revokes token and removes google token record', function () {
 
     expect(GoogleToken::where('user_id', $user->id)->exists())->toBeFalse();
 });
+
+test('callback redirects browser request to configured frontend redirect url and respects env defaults', function () {
+    $envExample = file_get_contents(base_path('.env.example'));
+    expect($envExample)
+        ->toContain('FRONTEND_URL=http://localhost:5173')
+        ->toContain('CORS_ALLOWED_ORIGINS=http://localhost:5173')
+        ->toContain('GOOGLE_FRONTEND_REDIRECT=${FRONTEND_URL}/automation/gmail-connected');
+
+    Config::set('services.google.frontend_redirect_url', 'http://localhost:5173/automation/gmail-connected');
+
+    $user = User::factory()->create([
+        'email' => 'dev1@example.com',
+        'email_verified_at' => now(),
+    ]);
+
+    $nonce = bin2hex(random_bytes(16));
+    Cache::put("oauth_state:{$nonce}", $user->id, now()->addMinutes(10));
+    $time = time();
+    $sig = hash_hmac('sha256', "{$user->id}|{$nonce}|{$time}", (string) config('app.key'));
+
+    $validState = base64_encode(json_encode([
+        'user_id' => $user->id,
+        'nonce' => $nonce,
+        'time' => $time,
+        'sig' => $sig,
+    ]));
+
+    $this->mock(GmailService::class, function (MockInterface $mock) {
+        $mock->shouldReceive('handleCallback')
+            ->once()
+            ->with('browser_code')
+            ->andReturn([
+                'access_token' => 'mock_access_token',
+                'refresh_token' => 'mock_refresh_token',
+                'expires_at' => Carbon::now()->addHour(),
+                'email' => 'vite.user@example.com',
+            ]);
+    });
+
+    $response = $this->get('/api/v1/automation/google/callback?code=browser_code&state='.urlencode($validState));
+
+    $response->assertRedirect('http://localhost:5173/automation/gmail-connected');
+});
