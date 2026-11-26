@@ -39,7 +39,7 @@ function createOutreachSenderWithCv(string $email = 'whitelist@example.com', str
     return $user;
 }
 
-test('mode dry_run never calls gmail api and simulates successful sent status', function () {
+test('mode dry_run never calls gmail api and marks status simulated instead of sent', function () {
     $user = createOutreachSenderWithCv();
     $company = Company::factory()->create(['email' => 'company@target.com']);
 
@@ -63,8 +63,11 @@ test('mode dry_run never calls gmail api and simulates successful sent status', 
     $job = new SendOutreachJob($message->id);
     app()->call([$job, 'handle']);
 
+    $fresh = $message->fresh();
     expect($gmailCalled)->toBeFalse();
-    expect($message->fresh()->status)->toBe(OutreachMessage::STATUS_SENT);
+    expect($fresh->status)->toBe(OutreachMessage::STATUS_SIMULATED)
+        ->and($fresh->status)->not->toBe(OutreachMessage::STATUS_SENT)
+        ->and($fresh->sent_at)->toBeNull();
 
     $log = SendLog::where('outreach_message_id', $message->id)->first();
     expect($log->result)->toBe('dry_run');
@@ -114,6 +117,9 @@ test('mode allowlist permits sending in local/staging/production only when recip
     app()->call([new SendOutreachJob($msgBlocked->id), 'handle']);
 
     expect($sentRecipients)->toBe(['allowed.recipient@example.com']);
+    expect($msgAllowed->fresh()->status)->toBe(OutreachMessage::STATUS_SENT);
+    expect($msgBlocked->fresh()->status)->toBe(OutreachMessage::STATUS_SIMULATED);
+    expect($msgBlocked->fresh()->sent_at)->toBeNull();
     expect(SendLog::where('outreach_message_id', $msgAllowed->id)->first()->result)->toBe('success');
     expect(SendLog::where('outreach_message_id', $msgBlocked->id)->first()->result)->toBe('allowlist_skipped');
 
@@ -121,7 +127,7 @@ test('mode allowlist permits sending in local/staging/production only when recip
     app()->detectEnvironment(fn () => 'testing');
 });
 
-test('mode live is blocked in non-production environments and falls back safely to simulation', function () {
+test('mode live is blocked in non-production environments and falls back safely to simulated status', function () {
     $user = createOutreachSenderWithCv('whitelist@example.com', 'real-like-token');
     $company = Company::factory()->create(['email' => 'any@target.com']);
 
@@ -147,8 +153,10 @@ test('mode live is blocked in non-production environments and falls back safely 
     $job = new SendOutreachJob($message->id);
     app()->call([$job, 'handle']);
 
+    $fresh = $message->fresh();
     expect($gmailCalled)->toBeFalse();
-    expect($message->fresh()->status)->toBe(OutreachMessage::STATUS_SENT);
+    expect($fresh->status)->toBe(OutreachMessage::STATUS_SIMULATED)
+        ->and($fresh->sent_at)->toBeNull();
 
     $log = SendLog::where('outreach_message_id', $message->id)->first();
     expect($log->result)->toBe('dry_run_safety_fallback');

@@ -19,11 +19,14 @@ beforeEach(function () {
     Config::set('app.timezone', 'Asia/Jakarta');
     Config::set('automation.whitelist', ['whitelist@example.com']);
     Config::set('automation.daily_limit', 25);
+    Config::set('automation.mode', 'live');
+    app()->detectEnvironment(fn () => 'production');
     GmailService::fake();
 });
 
 afterEach(function () {
     GmailService::stopFaking();
+    app()->detectEnvironment(fn () => 'testing');
     Carbon::setTestNow(); // Reset time travel
 });
 

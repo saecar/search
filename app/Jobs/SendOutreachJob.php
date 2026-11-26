@@ -144,37 +144,43 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
         }
 
         // 2. Outreach Mode evaluation (dry_run | allowlist | live)
-        $mode = (string) config('automation.mode', 'dry_run');
+        $modeInfo = $gmailService->resolveOutreachMode();
+        $effectiveMode = $modeInfo['effective_mode'];
         $targetEmail = strtolower(trim((string) $company->email));
         $maskedEmail = LogMasker::maskEmail($targetEmail);
 
-        if ($mode === 'dry_run') {
-            Log::info("[DRY RUN] Outreach #{$message->id} simulated.", ['recipient' => $maskedEmail]);
+        if ($effectiveMode === 'dry_run') {
+            $isSafetyFallback = $modeInfo['configured_mode'] === 'live' && ! app()->isProduction();
+            if ($isSafetyFallback) {
+                Log::warning('[SAFETY GUARD] OUTREACH_MODE=live was set in non-production environment. Downgrading to dry_run.');
+            } else {
+                Log::info("[DRY RUN] Outreach #{$message->id} simulated.", ['recipient' => $maskedEmail]);
+            }
 
             $message->update([
-                'status' => OutreachMessage::STATUS_SENT,
-                'sent_at' => now(),
+                'status' => OutreachMessage::STATUS_SIMULATED,
+                'sent_at' => null,
                 'error' => null,
             ]);
 
             SendLog::create([
                 'outreach_message_id' => $message->id,
                 'attempt' => $attempt,
-                'result' => 'dry_run',
+                'result' => $isSafetyFallback ? 'dry_run_safety_fallback' : 'dry_run',
                 'error' => null,
             ]);
 
             return;
         }
 
-        if ($mode === 'allowlist') {
+        if ($effectiveMode === 'allowlist') {
             $allowlist = array_map(fn ($e) => strtolower(trim((string) $e)), (array) config('automation.allowed_recipients', []));
             if (! in_array($targetEmail, $allowlist, true)) {
                 Log::info('[ALLOWLIST] Recipient is not in OUTREACH_ALLOWED_RECIPIENTS. Skipping dispatch.', ['recipient' => $maskedEmail]);
 
                 $message->update([
-                    'status' => OutreachMessage::STATUS_SENT,
-                    'sent_at' => now(),
+                    'status' => OutreachMessage::STATUS_SIMULATED,
+                    'sent_at' => null,
                     'error' => 'Skipped: recipient not in allowlist',
                 ]);
 
@@ -187,25 +193,6 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
 
                 return;
             }
-        }
-
-        if ($mode === 'live' && ! app()->isProduction()) {
-            Log::warning('[SAFETY GUARD] OUTREACH_MODE=live was set in non-production environment. Downgrading to dry_run.');
-
-            $message->update([
-                'status' => OutreachMessage::STATUS_SENT,
-                'sent_at' => now(),
-                'error' => null,
-            ]);
-
-            SendLog::create([
-                'outreach_message_id' => $message->id,
-                'attempt' => $attempt,
-                'result' => 'dry_run_safety_fallback',
-                'error' => null,
-            ]);
-
-            return;
         }
 
         // 3. Live transmission with Gmail API

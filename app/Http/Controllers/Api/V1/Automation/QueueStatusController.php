@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OutreachMessage;
 use App\Models\SendLog;
 use App\Models\User;
+use App\Services\GmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -14,13 +15,14 @@ use Illuminate\Support\Facades\Artisan;
 class QueueStatusController extends Controller
 {
     /**
-     * Get queue status, daily quota progress, and recent send logs.
+     * Get queue status, configured/effective outreach mode, daily quota progress, and recent send logs.
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, GmailService $gmailService): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
 
+        $modeInfo = $gmailService->resolveOutreachMode();
         $timezone = (string) config('app.timezone', 'UTC');
         $todayStart = Carbon::now($timezone)->startOfDay();
         $dailyLimit = (int) config('automation.daily_limit', 25);
@@ -54,6 +56,9 @@ class QueueStatusController extends Controller
             ]);
 
         return response()->json([
+            'configured_mode' => $modeInfo['configured_mode'],
+            'effective_mode' => $modeInfo['effective_mode'],
+            'warning' => $modeInfo['warning'],
             'daily_limit' => $dailyLimit,
             'sent_today' => $sentToday,
             'remaining_today' => $remainingToday,
@@ -61,6 +66,7 @@ class QueueStatusController extends Controller
             'queued_count' => (int) ($counts[OutreachMessage::STATUS_QUEUED] ?? 0),
             'draft_count' => (int) ($counts[OutreachMessage::STATUS_DRAFT] ?? 0),
             'failed_count' => (int) ($counts[OutreachMessage::STATUS_FAILED] ?? 0),
+            'simulated_total' => (int) ($counts[OutreachMessage::STATUS_SIMULATED] ?? 0),
             'sent_total' => (int) ($counts[OutreachMessage::STATUS_SENT] ?? 0),
             'recent_logs' => $recentLogs,
         ]);

@@ -55,6 +55,41 @@ class GmailService
     }
 
     /**
+     * Resolve configured vs effective outreach mode and emit a warning when they differ.
+     *
+     * @return array{configured_mode: string, effective_mode: string, warning: string|null}
+     */
+    public function resolveOutreachMode(): array
+    {
+        $configuredMode = strtolower(trim((string) config('automation.mode', 'dry_run')));
+        $validModes = ['dry_run', 'allowlist', 'live'];
+
+        if (! in_array($configuredMode, $validModes, true)) {
+            return [
+                'configured_mode' => $configuredMode,
+                'effective_mode' => 'dry_run',
+                'warning' => "OUTREACH_MODE '{$configuredMode}' tidak dikenali. Sistem berjalan dalam mode 'dry_run' (simulasi aman).",
+            ];
+        }
+
+        if ($configuredMode === 'live' && ! app()->isProduction()) {
+            $env = (string) app()->environment();
+
+            return [
+                'configured_mode' => 'live',
+                'effective_mode' => 'dry_run',
+                'warning' => "OUTREACH_MODE disetel ke 'live', tetapi environment saat ini adalah '{$env}' (bukan 'production'). Mode efektif diturunkan ke 'dry_run'.",
+            ];
+        }
+
+        return [
+            'configured_mode' => $configuredMode,
+            'effective_mode' => $configuredMode,
+            'warning' => null,
+        ];
+    }
+
+    /**
      * Generate OAuth URL for Google consent screen.
      */
     public function getAuthUrl(string $state = ''): string

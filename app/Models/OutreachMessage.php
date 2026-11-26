@@ -34,6 +34,8 @@ class OutreachMessage extends Model
 
     public const STATUS_SENT = 'sent';
 
+    public const STATUS_SIMULATED = 'simulated';
+
     public const STATUS_FAILED = 'failed';
 
     public const STATUS_NEEDS_REVIEW = 'needs_review';

@@ -180,8 +180,10 @@ test('outreach mode dry_run simulates sending without contacting gmail api', fun
     $job = new SendOutreachJob($message->id);
     app()->call([$job, 'handle']);
 
+    $fresh = $message->fresh();
     expect($called)->toBeFalse()
-        ->and($message->fresh()->status)->toBe(OutreachMessage::STATUS_SENT)
+        ->and($fresh->status)->toBe(OutreachMessage::STATUS_SIMULATED)
+        ->and($fresh->sent_at)->toBeNull()
         ->and(SendLog::where('outreach_message_id', $message->id)->first()->result)->toBe('dry_run');
 
     GmailService::stopFaking();

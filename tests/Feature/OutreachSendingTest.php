@@ -252,11 +252,42 @@ test('whitelisted user can view queue status and progress', function () {
         ->getJson('/api/v1/automation/queue-status');
 
     $response->assertStatus(200)
+        ->assertJsonPath('configured_mode', 'live')
+        ->assertJsonPath('effective_mode', 'live')
+        ->assertJsonPath('warning', null)
         ->assertJsonPath('daily_limit', 25)
         ->assertJsonPath('sent_today', 1)
         ->assertJsonPath('remaining_today', 24)
+        ->assertJsonPath('simulated_total', 0)
         ->assertJsonPath('sent_total', 1)
         ->assertJsonCount(1, 'recent_logs');
+});
+
+test('queue status reports configured_mode, effective_mode, warning on mismatch, and separates simulated_total', function () {
+    $user = User::factory()->create(['email' => 'whitelist1@example.com']);
+    $company = Company::factory()->create();
+
+    OutreachMessage::create([
+        'company_id' => $company->id,
+        'user_id' => $user->id,
+        'subject' => 'Simulated outreach',
+        'body' => 'Simulated content',
+        'status' => OutreachMessage::STATUS_SIMULATED,
+    ]);
+
+    Config::set('automation.mode', 'live');
+    app()->detectEnvironment(fn () => 'local');
+
+    $response = $this->actingAs($user, 'sanctum')
+        ->getJson('/api/v1/automation/queue-status');
+
+    $response->assertStatus(200)
+        ->assertJsonPath('configured_mode', 'live')
+        ->assertJsonPath('effective_mode', 'dry_run')
+        ->assertJsonPath('warning', fn ($w) => is_string($w) && str_contains($w, 'dry_run'))
+        ->assertJsonPath('simulated_total', 1)
+        ->assertJsonPath('sent_total', 0)
+        ->assertJsonPath('sent_today', 0);
 });
 
 test('send outreach job fails safe to needs_review when cv attachment file is missing on disk', function () {
