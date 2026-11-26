@@ -113,14 +113,34 @@ class SendOutreachJob implements ShouldBeUnique, ShouldQueue
         $message->increment('attempts');
         $attempt = $message->attempts;
 
-        // Attachment handling
+        // Attachment handling: CV PDF attachment is mandatory for outreach
         $cvPath = $user->profile?->cv_path;
         $fullCvPath = null;
-        if ($cvPath) {
-            $fullCvPath = Storage::disk('local')->path($cvPath);
-            if (! file_exists($fullCvPath) && file_exists($cvPath)) {
+        if (is_string($cvPath) && $cvPath !== '') {
+            $diskPath = Storage::disk('local')->path($cvPath);
+            if (Storage::disk('local')->exists($cvPath) && file_exists($diskPath)) {
+                $fullCvPath = $diskPath;
+            } elseif (file_exists($cvPath)) {
                 $fullCvPath = $cvPath;
             }
+        }
+
+        if ($fullCvPath === null) {
+            Log::warning("Outreach #{$message->id} halted before sending: CV attachment file is missing or not available.");
+
+            $message->update([
+                'status' => OutreachMessage::STATUS_NEEDS_REVIEW,
+                'error' => 'Memerlukan review manual: file lampiran CV tidak ditemukan.',
+            ]);
+
+            SendLog::create([
+                'outreach_message_id' => $message->id,
+                'attempt' => $attempt,
+                'result' => 'needs_review',
+                'error' => 'File lampiran CV tidak ditemukan.',
+            ]);
+
+            return;
         }
 
         // 2. Outreach Mode evaluation (dry_run | allowlist | live)

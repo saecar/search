@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\ScanCvJob;
+use App\Models\Company;
+use App\Models\OutreachMessage;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -233,3 +235,73 @@ test('prune expired cv command deletes cv files older than retention policy', fu
     expect($profile->cv_path)->toBeNull()
         ->and($profile->cv_scan_status)->toBe('expired');
 });
+
+test('DELETE /cv returns 409 and preserves cv file when user has queued or sending outreach', function (string $activeStatus) {
+    Storage::fake('local');
+    $pelamar = User::factory()->create(['role' => User::ROLE_PELAMAR]);
+
+    $filePath = 'cv/protected_active_outreach.pdf';
+    Storage::disk('local')->put($filePath, '%PDF-1.4 active cv');
+
+    $profile = Profile::create([
+        'user_id' => $pelamar->id,
+        'cv_path' => $filePath,
+        'cv_scan_status' => 'completed',
+    ]);
+
+    $company = Company::factory()->create();
+    OutreachMessage::create([
+        'user_id' => $pelamar->id,
+        'company_id' => $company->id,
+        'subject' => 'Lamaran PKL',
+        'body' => 'Isi lamaran',
+        'status' => $activeStatus,
+    ]);
+
+    $response = $this->actingAs($pelamar, 'sanctum')
+        ->deleteJson('/api/v1/cv');
+
+    $response->assertStatus(409)
+        ->assertJsonPath('message', fn ($msg) => str_contains($msg, 'queued atau sending'));
+
+    Storage::disk('local')->assertExists($filePath);
+    expect($profile->fresh()->cv_path)->toBe($filePath);
+})->with([
+    'queued' => [OutreachMessage::STATUS_QUEUED],
+    'sending' => [OutreachMessage::STATUS_SENDING],
+]);
+
+test('cv:prune-retention does not delete expired cv bound to queued or sending outreach', function (string $activeStatus) {
+    Storage::fake('local');
+    $pelamar = User::factory()->create(['role' => User::ROLE_PELAMAR]);
+
+    $filePath = 'cv/protected_expired_cv.pdf';
+    Storage::disk('local')->put($filePath, '%PDF-1.4 active expired cv');
+
+    $profile = Profile::create([
+        'user_id' => $pelamar->id,
+        'cv_path' => $filePath,
+        'cv_scan_status' => 'completed',
+    ]);
+    $profile->updated_at = Carbon::now()->subDays(45);
+    $profile->saveQuietly();
+
+    $company = Company::factory()->create();
+    OutreachMessage::create([
+        'user_id' => $pelamar->id,
+        'company_id' => $company->id,
+        'subject' => 'Lamaran PKL',
+        'body' => 'Isi lamaran',
+        'status' => $activeStatus,
+    ]);
+
+    $exitCode = Artisan::call('cv:prune-retention', ['--days' => 30]);
+
+    expect($exitCode)->toBe(0);
+    Storage::disk('local')->assertExists($filePath);
+    expect($profile->fresh()->cv_path)->toBe($filePath)
+        ->and($profile->fresh()->cv_scan_status)->toBe('completed');
+})->with([
+    'queued' => [OutreachMessage::STATUS_QUEUED],
+    'sending' => [OutreachMessage::STATUS_SENDING],
+]);

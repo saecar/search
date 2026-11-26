@@ -4,6 +4,7 @@ use App\Jobs\SendOutreachJob;
 use App\Models\Company;
 use App\Models\GoogleToken;
 use App\Models\OutreachMessage;
+use App\Models\Profile;
 use App\Models\SendLog;
 use App\Models\User;
 use App\Services\GmailService;
@@ -12,10 +13,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    Storage::fake('local');
     Config::set('automation.whitelist', ['whitelist1@example.com', 'whitelist2@example.com']);
     Config::set('automation.mode', 'live');
     app()->detectEnvironment(fn () => 'production');
@@ -68,6 +71,11 @@ test('user can get google oauth redirect url and check status', function () {
 
 test('send outreach job successfully sends email updates status to sent and records log', function () {
     $user = User::factory()->create(['email' => 'whitelist1@example.com']);
+    Storage::disk('local')->put('cv/test_send.pdf', '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/test_send.pdf',
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
         'access_token' => 'test-token',
@@ -108,6 +116,11 @@ test('send outreach job successfully sends email updates status to sent and reco
 
 test('send outreach job records failure in send_logs and marks failed on max attempts', function () {
     $user = User::factory()->create(['email' => 'whitelist1@example.com']);
+    Storage::disk('local')->put('cv/test_fail.pdf', '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/test_fail.pdf',
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
         'access_token' => 'test-token',
@@ -244,4 +257,84 @@ test('whitelisted user can view queue status and progress', function () {
         ->assertJsonPath('remaining_today', 24)
         ->assertJsonPath('sent_total', 1)
         ->assertJsonCount(1, 'recent_logs');
+});
+
+test('send outreach job fails safe to needs_review when cv attachment file is missing on disk', function () {
+    $user = User::factory()->create(['email' => 'whitelist1@example.com']);
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/deleted_before_send.pdf',
+    ]);
+    GoogleToken::create([
+        'user_id' => $user->id,
+        'access_token' => 'test-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $company = Company::factory()->create(['email' => 'hrd@missingcv.com']);
+    $message = OutreachMessage::create([
+        'company_id' => $company->id,
+        'user_id' => $user->id,
+        'subject' => 'Lamaran PKL',
+        'body' => 'Body Test',
+        'status' => OutreachMessage::STATUS_QUEUED,
+    ]);
+
+    $gmailCalled = false;
+    GmailService::fake(function () use (&$gmailCalled) {
+        $gmailCalled = true;
+
+        return ['message_id' => 'should-not-send'];
+    });
+
+    $job = new SendOutreachJob($message->id);
+    app()->call([$job, 'handle']);
+
+    $message->refresh();
+    expect($gmailCalled)->toBeFalse()
+        ->and($message->status)->toBe(OutreachMessage::STATUS_NEEDS_REVIEW)
+        ->and($message->sent_at)->toBeNull()
+        ->and($message->error)->toContain('lampiran CV tidak ditemukan');
+
+    $this->assertDatabaseHas('send_logs', [
+        'outreach_message_id' => $message->id,
+        'attempt' => 1,
+        'result' => 'needs_review',
+    ]);
+});
+
+test('send outreach job fails safe to needs_review when user has no cv uploaded', function () {
+    $user = User::factory()->create(['email' => 'whitelist1@example.com']);
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => null,
+    ]);
+    GoogleToken::create([
+        'user_id' => $user->id,
+        'access_token' => 'test-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $company = Company::factory()->create(['email' => 'hrd@nocv.com']);
+    $message = OutreachMessage::create([
+        'company_id' => $company->id,
+        'user_id' => $user->id,
+        'subject' => 'Lamaran PKL',
+        'body' => 'Body Test',
+        'status' => OutreachMessage::STATUS_QUEUED,
+    ]);
+
+    $gmailCalled = false;
+    GmailService::fake(function () use (&$gmailCalled) {
+        $gmailCalled = true;
+
+        return ['message_id' => 'should-not-send'];
+    });
+
+    app()->call([new SendOutreachJob($message->id), 'handle']);
+
+    $message->refresh();
+    expect($gmailCalled)->toBeFalse()
+        ->and($message->status)->toBe(OutreachMessage::STATUS_NEEDS_REVIEW)
+        ->and($message->sent_at)->toBeNull();
 });

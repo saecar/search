@@ -4,6 +4,7 @@ use App\Jobs\SendOutreachJob;
 use App\Models\Company;
 use App\Models\GoogleToken;
 use App\Models\OutreachMessage;
+use App\Models\Profile;
 use App\Models\SendLog;
 use App\Models\User;
 use App\Services\GmailService;
@@ -11,10 +12,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    Storage::fake('local');
     Config::set('automation.whitelist', ['whitelist@example.com']);
     Config::set('app.timezone', 'Asia/Jakarta');
 });
@@ -57,6 +60,11 @@ test('send outreach job atomically claims queued message and skips if already cl
 
 test('ambiguous timeout marks outreach message as needs_review without auto retry', function () {
     $user = User::factory()->create(['email' => 'whitelist@example.com']);
+    Storage::disk('local')->put('cv/test_timeout.pdf', '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/test_timeout.pdf',
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
         'access_token' => 'fake-access',
@@ -138,6 +146,11 @@ test('repeated outreach:send command is idempotent and respects daily quota', fu
 
 test('outreach mode dry_run simulates sending without contacting gmail api', function () {
     $user = User::factory()->create(['email' => 'whitelist@example.com']);
+    Storage::disk('local')->put('cv/test_dry.pdf', '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/test_dry.pdf',
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
         'access_token' => 'fake-access',
@@ -176,6 +189,11 @@ test('outreach mode dry_run simulates sending without contacting gmail api', fun
 
 test('outreach mode allowlist only sends to allowed recipients', function () {
     $user = User::factory()->create(['email' => 'whitelist@example.com']);
+    Storage::disk('local')->put('cv/test_allowlist.pdf', '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/test_allowlist.pdf',
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
         'access_token' => 'fake-access',

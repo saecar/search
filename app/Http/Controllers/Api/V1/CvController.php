@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Cv\ScanCvRequest;
 use App\Jobs\ScanCvJob;
+use App\Models\OutreachMessage;
 use App\Models\Profile;
 use App\Models\User;
 use App\Services\Ai\AiCircuitBreakerService;
@@ -84,6 +85,17 @@ class CvController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
+        $hasActiveOutreach = OutreachMessage::where('user_id', $user->id)
+            ->whereIn('status', [OutreachMessage::STATUS_QUEUED, OutreachMessage::STATUS_SENDING])
+            ->exists();
+
+        if ($hasActiveOutreach) {
+            return response()->json([
+                'message' => 'CV tidak dapat dihapus karena masih terdapat pesan outreach berstatus queued atau sending yang menggunakan CV ini.',
+            ], 409);
+        }
+
         $profile = $user->profile;
 
         if ($profile) {

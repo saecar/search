@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\OutreachMessage;
 use App\Models\Profile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -35,6 +36,12 @@ class PruneExpiredCvFilesCommand extends Command
 
         $expiredProfiles = Profile::whereNotNull('cv_path')
             ->where('updated_at', '<=', $cutoff)
+            ->whereDoesntHave('user.outreachMessages', function ($query): void {
+                $query->whereIn('status', [
+                    OutreachMessage::STATUS_QUEUED,
+                    OutreachMessage::STATUS_SENDING,
+                ]);
+            })
             ->get();
 
         if ($expiredProfiles->isEmpty()) {

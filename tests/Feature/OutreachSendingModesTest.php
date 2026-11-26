@@ -4,28 +4,43 @@ use App\Jobs\SendOutreachJob;
 use App\Models\Company;
 use App\Models\GoogleToken;
 use App\Models\OutreachMessage;
+use App\Models\Profile;
 use App\Models\SendLog;
 use App\Models\User;
 use App\Services\GmailService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    Storage::fake('local');
     Config::set('automation.whitelist', ['whitelist@example.com']);
     Config::set('app.timezone', 'Asia/Jakarta');
 });
 
-test('mode dry_run never calls gmail api and simulates successful sent status', function () {
-    $user = User::factory()->create(['email' => 'whitelist@example.com']);
+function createOutreachSenderWithCv(string $email = 'whitelist@example.com', string $accessToken = 'real-like-access-token'): User
+{
+    $user = User::factory()->create(['email' => $email]);
+    Storage::disk('local')->put("cv/{$user->id}.pdf", '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => "cv/{$user->id}.pdf",
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
-        'access_token' => 'real-like-access-token',
+        'access_token' => $accessToken,
         'refresh_token' => 'real-like-refresh-token',
         'expires_at' => now()->addHour(),
-        'email' => 'whitelist@example.com',
+        'email' => $email,
     ]);
+
+    return $user;
+}
+
+test('mode dry_run never calls gmail api and simulates successful sent status', function () {
+    $user = createOutreachSenderWithCv();
     $company = Company::factory()->create(['email' => 'company@target.com']);
 
     $message = OutreachMessage::create([
@@ -58,14 +73,7 @@ test('mode dry_run never calls gmail api and simulates successful sent status', 
 });
 
 test('mode allowlist permits sending in local/staging/production only when recipient is in allowlist', function () {
-    $user = User::factory()->create(['email' => 'whitelist@example.com']);
-    GoogleToken::create([
-        'user_id' => $user->id,
-        'access_token' => 'real-like-access-token',
-        'refresh_token' => 'real-like-refresh-token',
-        'expires_at' => now()->addHour(),
-        'email' => 'whitelist@example.com',
-    ]);
+    $user = createOutreachSenderWithCv();
 
     $allowedCompany = Company::factory()->create(['email' => 'allowed.recipient@example.com']);
     $blockedCompany = Company::factory()->create(['email' => 'unauthorized.recipient@example.com']);
@@ -114,14 +122,7 @@ test('mode allowlist permits sending in local/staging/production only when recip
 });
 
 test('mode live is blocked in non-production environments and falls back safely to simulation', function () {
-    $user = User::factory()->create(['email' => 'whitelist@example.com']);
-    GoogleToken::create([
-        'user_id' => $user->id,
-        'access_token' => 'real-like-token',
-        'refresh_token' => 'real-like-refresh',
-        'expires_at' => now()->addHour(),
-        'email' => 'whitelist@example.com',
-    ]);
+    $user = createOutreachSenderWithCv('whitelist@example.com', 'real-like-token');
     $company = Company::factory()->create(['email' => 'any@target.com']);
 
     $message = OutreachMessage::create([
@@ -157,14 +158,7 @@ test('mode live is blocked in non-production environments and falls back safely 
 });
 
 test('mode live executes gmail call when APP_ENV is production and OUTREACH_MODE is live', function () {
-    $user = User::factory()->create(['email' => 'whitelist@example.com']);
-    GoogleToken::create([
-        'user_id' => $user->id,
-        'access_token' => 'prod-real-token',
-        'refresh_token' => 'prod-real-refresh',
-        'expires_at' => now()->addHour(),
-        'email' => 'whitelist@example.com',
-    ]);
+    $user = createOutreachSenderWithCv('whitelist@example.com', 'prod-real-token');
     $company = Company::factory()->create(['email' => 'target.production@example.com']);
 
     $message = OutreachMessage::create([

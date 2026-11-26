@@ -4,15 +4,18 @@ use App\Jobs\SendOutreachJob;
 use App\Models\Company;
 use App\Models\GoogleToken;
 use App\Models\OutreachMessage;
+use App\Models\Profile;
 use App\Models\User;
 use App\Services\GmailService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    Storage::fake('local');
     Config::set('app.timezone', 'Asia/Jakarta');
     Config::set('automation.whitelist', ['whitelist@example.com']);
     Config::set('automation.daily_limit', 25);
@@ -29,6 +32,12 @@ test('daily quota of 25 resets on day rollover according to app timezone', funct
     Config::set('app.timezone', $timezone);
 
     $user = User::factory()->create(['email' => 'whitelist@example.com']);
+    Storage::disk('local')->put('cv/rollover_cv.pdf', '%PDF-1.4 dummy');
+    Profile::create([
+        'user_id' => $user->id,
+        'cv_path' => 'cv/rollover_cv.pdf',
+        'cv_scan_status' => 'completed',
+    ]);
     GoogleToken::create([
         'user_id' => $user->id,
         'access_token' => 'test-token',
