@@ -73,6 +73,23 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ADMIN;
     }
 
+    public function isWhitelisted(): bool
+    {
+        $whitelist = array_map(
+            fn (mixed $email): string => strtolower(trim((string) $email)),
+            (array) config('automation.whitelist', [])
+        );
+
+        $userEmail = strtolower(trim((string) $this->email));
+
+        return in_array($userEmail, $whitelist, true);
+    }
+
+    public function canAccessAutomation(): bool
+    {
+        return $this->isWhitelisted() && $this->email_verified_at !== null;
+    }
+
     /**
      * @return HasOne<Profile, $this>
      */

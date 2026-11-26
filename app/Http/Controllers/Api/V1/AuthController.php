@@ -92,10 +92,13 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user()->load(['profile', 'company.jobOpenings']);
+        /** @var User $user */
+        $user = $request->user();
+        $user->load(['profile', 'company.jobOpenings']);
 
         return response()->json([
             'user' => new UserResource($user),
+            'can_access_automation' => $user->canAccessAutomation(),
         ]);
     }
 }

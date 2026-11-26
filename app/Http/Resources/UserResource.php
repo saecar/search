@@ -23,6 +23,7 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'role' => $this->role,
+            'can_access_automation' => $this->canAccessAutomation(),
             'profile' => new ProfileResource($this->whenLoaded('profile')),
             'company' => new CompanyResource($this->whenLoaded('company')),
             'created_at' => $this->created_at?->toISOString(),

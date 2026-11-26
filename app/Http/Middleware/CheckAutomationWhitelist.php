@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,6 +16,7 @@ class CheckAutomationWhitelist
      */
     public function handle(Request $request, Closure $next): Response
     {
+        /** @var User|null $user */
         $user = $request->user();
 
         if (! $user) {
@@ -23,10 +25,7 @@ class CheckAutomationWhitelist
             ], 401);
         }
 
-        $whitelist = array_map(fn ($e) => strtolower(trim((string) $e)), (array) config('automation.whitelist', []));
-        $userEmail = strtolower(trim((string) $user->email));
-
-        if (! in_array($userEmail, $whitelist, true)) {
+        if (! $user->isWhitelisted()) {
             return response()->json([
                 'message' => 'Akses area automation ditolak. Akun Anda tidak terdaftar dalam whitelist.',
             ], 403);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Config;
 
 test('pelamar can register successfully and gets an access token and profile', function () {
     $response = $this->postJson('/api/v1/auth/register', [
@@ -92,7 +93,43 @@ test('authenticated user can access /api/v1/me', function () {
     $response = $this->actingAs($user, 'sanctum')->getJson('/api/v1/me');
 
     $response->assertOk()
-        ->assertJsonPath('user.email', $user->email);
+        ->assertJsonPath('user.email', $user->email)
+        ->assertJsonPath('can_access_automation', false)
+        ->assertJsonPath('user.can_access_automation', false);
+});
+
+test('/api/v1/me returns can_access_automation true only for verified whitelisted user', function () {
+    Config::set('automation.whitelist', ['op1@example.com']);
+
+    $unverifiedWhitelist = User::factory()->pelamar()->create([
+        'email' => 'op1@example.com',
+        'email_verified_at' => null,
+    ]);
+
+    $this->actingAs($unverifiedWhitelist, 'sanctum')
+        ->getJson('/api/v1/me')
+        ->assertOk()
+        ->assertJsonPath('can_access_automation', false)
+        ->assertJsonPath('user.can_access_automation', false);
+
+    $unverifiedWhitelist->forceFill(['email_verified_at' => now()])->save();
+
+    $this->actingAs($unverifiedWhitelist->fresh(), 'sanctum')
+        ->getJson('/api/v1/me')
+        ->assertOk()
+        ->assertJsonPath('can_access_automation', true)
+        ->assertJsonPath('user.can_access_automation', true);
+
+    $regularVerified = User::factory()->pelamar()->create([
+        'email' => 'regular@example.com',
+        'email_verified_at' => now(),
+    ]);
+
+    $this->actingAs($regularVerified, 'sanctum')
+        ->getJson('/api/v1/me')
+        ->assertOk()
+        ->assertJsonPath('can_access_automation', false)
+        ->assertJsonPath('user.can_access_automation', false);
 });
 
 test('user can logout and token is deleted', function () {
