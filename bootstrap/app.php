@@ -20,10 +20,18 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
 
-        $trustedProxies = getenv('TRUSTED_PROXIES') ?: ($_SERVER['TRUSTED_PROXIES'] ?? null);
-        if (is_string($trustedProxies) && $trustedProxies !== '') {
-            $middleware->trustProxies(at: explode(',', $trustedProxies));
-        }
+        $middleware->trustHosts(at: function (): array {
+            $configuredHosts = config('app.trusted_hosts', []);
+            if (is_array($configuredHosts) && $configuredHosts !== []) {
+                return $configuredHosts;
+            }
+
+            $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+            return is_string($appHost) && $appHost !== ''
+                ? ['^'.preg_quote($appHost, '/').'$']
+                : [];
+        }, subdomains: false);
 
         $middleware->web(append: [
             HandleInertiaRequests::class,

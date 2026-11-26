@@ -56,6 +56,18 @@ return [
 
     'trusted_proxies' => env('TRUSTED_PROXIES', null),
 
+    'trusted_hosts' => array_values(array_filter(array_map(
+        static function (string $host): string {
+            $host = trim($host);
+            if ($host === '') {
+                return '';
+            }
+
+            return str_starts_with($host, '^') ? $host : '^'.preg_quote($host, '/').'$';
+        },
+        explode(',', (string) env('TRUSTED_HOSTS', ''))
+    ))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
