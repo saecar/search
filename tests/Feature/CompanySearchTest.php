@@ -144,3 +144,88 @@ test('company owner can view company email in detail', function () {
     $response->assertOk();
     expect($response->json('company.email'))->toBe('owner@miliksendiri.com');
 });
+
+test('public job openings list and nested company relations never expose company email and hide unverified excel companies', function () {
+    $verifiedPortal = Company::factory()->verified()->create([
+        'nama' => 'PT Portal Verified',
+        'email' => 'portal-secret@ptportal.com',
+        'source' => Company::SOURCE_PORTAL,
+    ]);
+    $verifiedOpening = JobOpening::factory()->create([
+        'company_id' => $verifiedPortal->id,
+        'judul' => 'Laravel Intern Verified',
+        'aktif' => true,
+    ]);
+
+    $verifiedExcel = Company::factory()->excel()->verified()->create([
+        'nama' => 'PT Excel Verified',
+        'email' => 'excel-verified-secret@ptexcel.com',
+    ]);
+    $verifiedExcelOpening = JobOpening::factory()->create([
+        'company_id' => $verifiedExcel->id,
+        'judul' => 'Backend Excel Verified',
+        'aktif' => true,
+    ]);
+
+    $pendingExcel = Company::factory()->excel()->pending()->create([
+        'nama' => 'PT Excel Pending Tersembunyi',
+        'email' => 'excel-pending-secret@ptexcel.com',
+    ]);
+    JobOpening::factory()->create([
+        'company_id' => $pendingExcel->id,
+        'judul' => 'Hidden Pending Excel Intern',
+        'aktif' => true,
+    ]);
+
+    $rejectedExcel = Company::factory()->excel()->rejected()->create([
+        'nama' => 'PT Excel Rejected Tersembunyi',
+        'email' => 'excel-rejected-secret@ptexcel.com',
+    ]);
+    JobOpening::factory()->create([
+        'company_id' => $rejectedExcel->id,
+        'judul' => 'Hidden Rejected Excel Intern',
+        'aktif' => true,
+    ]);
+
+    $nonOwnerPelamar = User::factory()->pelamar()->create();
+
+    foreach ([null, $nonOwnerPelamar] as $actor) {
+        $jobListRequest = $actor ? $this->actingAs($actor, 'sanctum') : $this;
+        $jobOpeningsResponse = $jobListRequest->getJson('/api/v1/job-openings');
+
+        $jobOpeningsResponse->assertOk();
+        $openingsData = $jobOpeningsResponse->json('data');
+        $companyIds = collect($openingsData)->pluck('company.id');
+        $rawBody = (string) $jobOpeningsResponse->getContent();
+
+        expect($companyIds)->toContain($verifiedPortal->id, $verifiedExcel->id)
+            ->not->toContain($pendingExcel->id, $rejectedExcel->id)
+            ->and($rawBody)->not->toContain('portal-secret@ptportal.com')
+            ->not->toContain('excel-verified-secret@ptexcel.com')
+            ->not->toContain('excel-pending-secret@ptexcel.com')
+            ->not->toContain('excel-rejected-secret@ptexcel.com');
+
+        foreach ($openingsData as $openingItem) {
+            expect(array_key_exists('email', $openingItem['company']))->toBeFalse();
+        }
+
+        expect(collect($openingsData)->pluck('id'))->toContain($verifiedOpening->id, $verifiedExcelOpening->id);
+
+        // Also check nested job_openings.company / company on /companies and /companies/{id}
+        $companiesRequest = $actor ? $this->actingAs($actor, 'sanctum') : $this;
+        $companiesResponse = $companiesRequest->getJson('/api/v1/companies');
+        $companiesResponse->assertOk();
+        expect((string) $companiesResponse->getContent())
+            ->not->toContain('portal-secret@ptportal.com')
+            ->not->toContain('excel-verified-secret@ptexcel.com');
+
+        foreach ($companiesResponse->json('data') as $companyItem) {
+            expect(array_key_exists('email', $companyItem))->toBeFalse();
+        }
+
+        $detailRequest = $actor ? $this->actingAs($actor, 'sanctum') : $this;
+        $detailResponse = $detailRequest->getJson("/api/v1/companies/{$verifiedExcel->id}");
+        $detailResponse->assertOk();
+        expect(array_key_exists('email', $detailResponse->json('company')))->toBeFalse();
+    }
+});

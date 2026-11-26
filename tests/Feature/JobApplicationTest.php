@@ -158,3 +158,30 @@ test('company owner can view applications for their openings', function () {
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.job_opening_id', $opening->id);
 });
+
+test('job application responses do not expose company email in nested company relation', function () {
+    $pelamar = User::factory()->pelamar()->create();
+    $company = Company::factory()->verified()->create([
+        'email' => 'hidden-hr@company.com',
+    ]);
+    $opening = JobOpening::factory()->create([
+        'company_id' => $company->id,
+        'aktif' => true,
+    ]);
+
+    $applyResponse = $this->actingAs($pelamar, 'sanctum')
+        ->postJson("/api/v1/job-openings/{$opening->id}/apply", [
+            'cv_path' => 'cv/pelamar.pdf',
+        ]);
+
+    $applyResponse->assertCreated();
+    expect(array_key_exists('email', $applyResponse->json('data.job_opening.company')))->toBeFalse()
+        ->and((string) $applyResponse->getContent())->not->toContain('hidden-hr@company.com');
+
+    $listResponse = $this->actingAs($pelamar, 'sanctum')
+        ->getJson('/api/v1/job-applications');
+
+    $listResponse->assertOk();
+    expect(array_key_exists('email', $listResponse->json('data.0.job_opening.company')))->toBeFalse()
+        ->and((string) $listResponse->getContent())->not->toContain('hidden-hr@company.com');
+});
