@@ -101,6 +101,22 @@ Untuk menguji pengiriman email nyata menggunakan akun Google/Gmail asli Anda tan
 
 ---
 
+## Keamanan Host & Reverse Proxy (`APP_URL`, `TRUSTED_HOSTS`, `TRUSTED_PROXIES`)
+
+Secara default aplikasi mengaktifkan proteksi **TrustHosts** (dengan `subdomains: false`) dan **TrustProxies**:
+
+- Ketika `TRUSTED_HOSTS` dikosongkan (`TRUSTED_HOSTS=`), backend otomatis mengambil hostname dari `APP_URL`. Untuk `APP_URL=http://localhost:8000`, host yang diizinkan adalah `^localhost$` (Symfony mencocokkan hostname tanpa nomor port, sehingga `http://localhost:8000` diterima sedangkan `Host` palsu seperti `evil.attacker.com` maupun subdomain `sub.localhost` ditolak dengan HTTP `400`).
+- Untuk menambahkan host lain (misalnya `127.0.0.1` saat pengembangan lokal atau domain tambahan saat staging/production) **tanpa melemahkan perlindungan**, daftarkan host eksplisit yang diizinkan secara spesifik dipisahkan koma di `.env`:
+  ```env
+  TRUSTED_HOSTS=localhost,127.0.0.1
+  ```
+- **Catatan penting**:
+  - Ketika `TRUSTED_HOSTS` diisi, daftar tersebut menggantikan fallback dari `APP_URL` — pastikan host utama (seperti `localhost`) tetap ikut dicantumkan bersama host tambahan (`127.0.0.1`).
+  - Isikan nama host tanpa skema (`http://`/`https://`); nomor port opsional seperti `:8000` pada entri host biasa otomatis dinormalisasi menjadi hostname agar cocok dengan validasi Symfony.
+  - **Jangan pernah** menggunakan wildcard permisif seperti `TRUSTED_HOSTS=^.*$` atau `TRUSTED_PROXIES=*`, karena memungkinkan pemalsuan header `Host`, `X-Forwarded-Host`, dan `Forwarded`. Isi `TRUSTED_PROXIES` hanya dengan IP/CIDR reverse proxy resmi Anda.
+
+---
+
 ## Menjalankan Pengujian Otomatis
 
 Jalankan rangkaian test dengan Pest:

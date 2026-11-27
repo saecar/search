@@ -110,3 +110,57 @@ test('cors allows configured vite origin and never echoes untrusted origin', fun
 
     expect($multiBlockedResponse->headers->get('Access-Control-Allow-Origin'))->toBeNull();
 });
+
+test('app_url localhost:8000 allows localhost:8000 when trusted_hosts is empty and blocks other hosts', function () {
+    app()->detectEnvironment(fn () => 'production');
+    Config::set('app.url', 'http://localhost:8000');
+    Config::set('app.trusted_hosts', []);
+
+    $this->getJson('http://localhost:8000/up')->assertStatus(200);
+    $this->getJson('http://127.0.0.1:8000/up')->assertStatus(400);
+    $this->getJson('http://sub.localhost:8000/up')->assertStatus(400);
+    $this->getJson('http://evil.attacker.com:8000/up')->assertStatus(400);
+});
+
+test('explicit trusted_hosts adds 127.0.0.1 alongside localhost:8000 without weakening host checks', function () {
+    app()->detectEnvironment(fn () => 'production');
+
+    $prevEnv = $_ENV['TRUSTED_HOSTS'] ?? null;
+    $prevServer = $_SERVER['TRUSTED_HOSTS'] ?? null;
+    $prevGetenv = getenv('TRUSTED_HOSTS');
+
+    try {
+        $_ENV['TRUSTED_HOSTS'] = 'localhost:8000,127.0.0.1';
+        $_SERVER['TRUSTED_HOSTS'] = 'localhost:8000,127.0.0.1';
+        putenv('TRUSTED_HOSTS=localhost:8000,127.0.0.1');
+
+        $appConfig = require config_path('app.php');
+        Config::set('app.trusted_hosts', $appConfig['trusted_hosts']);
+    } finally {
+        if ($prevEnv === null) {
+            unset($_ENV['TRUSTED_HOSTS']);
+        } else {
+            $_ENV['TRUSTED_HOSTS'] = $prevEnv;
+        }
+        if ($prevServer === null) {
+            unset($_SERVER['TRUSTED_HOSTS']);
+        } else {
+            $_SERVER['TRUSTED_HOSTS'] = $prevServer;
+        }
+        if ($prevGetenv === false) {
+            putenv('TRUSTED_HOSTS');
+        } else {
+            putenv("TRUSTED_HOSTS={$prevGetenv}");
+        }
+    }
+
+    expect(config('app.trusted_hosts'))->toBe(['^localhost$', '^127\.0\.0\.1$']);
+
+    $this->getJson('http://localhost:8000/up')->assertStatus(200);
+    SymfonyRequest::setTrustedHosts([]);
+    $this->getJson('http://127.0.0.1:8000/up')->assertStatus(200);
+    SymfonyRequest::setTrustedHosts([]);
+    $this->getJson('http://sub.localhost:8000/up')->assertStatus(400);
+    SymfonyRequest::setTrustedHosts([]);
+    $this->getJson('http://evil.attacker.com/up')->assertStatus(400);
+});

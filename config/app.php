@@ -63,7 +63,13 @@ return [
                 return '';
             }
 
-            return str_starts_with($host, '^') ? $host : '^'.preg_quote($host, '/').'$';
+            if (str_starts_with($host, '^')) {
+                return $host;
+            }
+
+            $hostname = preg_replace('/:\d+$/', '', $host) ?? $host;
+
+            return $hostname !== '' ? '^'.preg_quote($hostname, '/').'$' : '';
         },
         explode(',', (string) env('TRUSTED_HOSTS', ''))
     ))),
