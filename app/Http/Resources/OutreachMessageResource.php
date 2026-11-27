@@ -29,6 +29,9 @@ class OutreachMessageResource extends JsonResource
             'user_id' => $this->user_id,
             'subject' => $this->subject,
             'body' => $this->body,
+            /**
+             * Status pesan outreach (`draft`, `queued`, `sending`, `sent`, `simulated`, `failed`, `needs_review`, `invalid`). Status `simulated` berarti pesan hanya disimulasikan di mode `dry_run`, `dry_run_safety_fallback`, atau `allowlist_skipped` tanpa panggilan Gmail API dan tidak mengunci pengiriman ulang.
+             */
             'status' => $this->status,
             'attempts' => $this->attempts,
             'queued_at' => $this->queued_at?->toISOString(),
