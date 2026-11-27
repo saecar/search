@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+:root {
+  color-scheme: light;
+  --bg-page: #F6F7F9;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F0F2F5;
+  --border-default: #DDE1E7;
+  --border-strong: #C4CBD4;
+
+  --text-primary: #14181F;
+  --text-secondary: #556070;
+
+  --accent-primary: #1D4ED8;
+  --accent-hover: #1E40AF;
+  --accent-tint: #EAF0FE;
+  --accent-contrast: #FFFFFF;
+
+  --status-success-text: #166534;
+  --status-success-bg: #E7F5EC;
+  --status-warning-text: #92400E;
+  --status-warning-bg: #FDF1DC;
+  --status-danger-text: #B42318;
+  --status-danger-bg: #FDECEA;
+  --status-info-text: #1E40AF;
+  --status-info-bg: #EAF0FE;
+  --status-neutral-text: #374151;
+  --status-neutral-bg: #EEF0F3;
+
+  --chart-series-1: #1D4ED8;
+  --chart-series-2: #0F766E;
+  --chart-series-3: #B45309;
+  --chart-series-4: #6B7280;
+
+  --shadow-popover: 0 4px 12px rgba(20, 24, 31, 0.08);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+}
+
+/* Token dasar dark mode disiapkan untuk iterasi mendatang; belum diaktifkan di rilis ini. */
+[data-theme="dark-future"] {
+  --bg-page: #111418;
+  --bg-surface: #181C22;
+  --bg-subtle: #20252E;
+  --border-default: #2D3440;
+  --text-primary: #F3F4F6;
+  --text-secondary: #A1AAB8;
+}
+
+@theme {
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-page: var(--bg-page);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-border: var(--border-default);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-tint: var(--accent-tint);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-size: 16px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--text-primary);
+  }
+
+  h2 {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+  }
+
+  h3 {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-transition {
+  transition-property: color, background-color, border-color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-transition,
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
