@@ -42,6 +42,33 @@ class OutreachMessage extends Model
 
     public const STATUS_INVALID = 'invalid';
 
+    /**
+     * Statuses that permanently lock re-sending or editing without manual intervention.
+     *
+     * @var array<int, string>
+     */
+    public const LOCKED_STATUSES = [
+        self::STATUS_SENT,
+        self::STATUS_SENDING,
+        self::STATUS_NEEDS_REVIEW,
+    ];
+
+    /**
+     * All supported outreach message statuses.
+     *
+     * @var array<int, string>
+     */
+    public const STATUSES = [
+        self::STATUS_DRAFT,
+        self::STATUS_QUEUED,
+        self::STATUS_SENDING,
+        self::STATUS_SENT,
+        self::STATUS_SIMULATED,
+        self::STATUS_FAILED,
+        self::STATUS_NEEDS_REVIEW,
+        self::STATUS_INVALID,
+    ];
+
     protected $fillable = [
         'company_id',
         'user_id',
@@ -94,5 +121,10 @@ class OutreachMessage extends Model
     public function isSent(): bool
     {
         return $this->status === self::STATUS_SENT;
+    }
+
+    public function isLockedFromResend(): bool
+    {
+        return in_array($this->status, self::LOCKED_STATUSES, true);
     }
 }

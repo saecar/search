@@ -99,6 +99,12 @@ class DraftController extends Controller
             ], 422);
         }
 
+        if ($draft->isLockedFromResend()) {
+            return response()->json([
+                'message' => "Pesan outreach berstatus '{$draft->status}' bersifat read-only dan tidak dapat diubah.",
+            ], 422);
+        }
+
         $draft->update($request->validated());
 
         return response()->json([
@@ -121,9 +127,13 @@ class DraftController extends Controller
 
         $this->authorize('approve', $draft);
 
-        if ($draft->status === OutreachMessage::STATUS_SENT) {
+        if ($draft->isLockedFromResend()) {
+            $message = $draft->status === OutreachMessage::STATUS_SENT
+                ? 'Pesan sudah berstatus terkirim.'
+                : "Pesan berstatus '{$draft->status}' mengunci pengiriman dan tidak dapat dimasukkan ulang ke antrean.";
+
             return response()->json([
-                'message' => 'Pesan sudah berstatus terkirim.',
+                'message' => $message,
             ], 422);
         }
 
@@ -138,11 +148,18 @@ class DraftController extends Controller
             ], 422);
         }
 
-        $draft->update([
+        $updatePayload = [
             'status' => OutreachMessage::STATUS_QUEUED,
             'queued_at' => now(),
+            'dispatched_at' => null,
             'error' => null,
-        ]);
+        ];
+
+        if ($draft->status === OutreachMessage::STATUS_SIMULATED) {
+            $updatePayload['attempts'] = 0;
+        }
+
+        $draft->update($updatePayload);
 
         return response()->json([
             'message' => 'Draft berhasil disetujui dan dimasukkan ke antrean pengiriman.',
@@ -169,7 +186,7 @@ class DraftController extends Controller
 
         $messages = OutreachMessage::where('user_id', $user->id)
             ->whereIn('id', $data['ids'])
-            ->where('status', '!=', OutreachMessage::STATUS_SENT)
+            ->whereNotIn('status', OutreachMessage::LOCKED_STATUSES)
             ->get();
 
         $approvedCount = 0;
@@ -178,11 +195,16 @@ class DraftController extends Controller
         foreach ($messages as $msg) {
             $lint = $linter->lint($msg->subject, $msg->body, $candidateSkills);
             if ($lint['is_valid']) {
-                $msg->update([
+                $updatePayload = [
                     'status' => OutreachMessage::STATUS_QUEUED,
                     'queued_at' => now(),
+                    'dispatched_at' => null,
                     'error' => null,
-                ]);
+                ];
+                if ($msg->status === OutreachMessage::STATUS_SIMULATED) {
+                    $updatePayload['attempts'] = 0;
+                }
+                $msg->update($updatePayload);
                 $approvedCount++;
             } else {
                 $msg->update([

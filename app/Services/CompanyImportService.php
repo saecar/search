@@ -101,7 +101,9 @@ class CompanyImportService
             if ($existingCompanies->has($email)) {
                 $duplicate++;
                 $existing = $existingCompanies->get($email);
-                $reason = $existing->outreachMessage ? 'Perusahaan sudah memiliki record outreach.' : 'Perusahaan dengan email ini sudah ada di database.';
+                $reason = ($existing->outreachMessage && $existing->outreachMessage->isLockedFromResend())
+                    ? 'Perusahaan sudah memiliki record outreach aktif/terkirim.'
+                    : 'Perusahaan dengan email ini sudah ada di database.';
                 if (count($samplesInvalid) < 5) {
                     $samplesInvalid[] = [
                         'row' => $index + 2,
